@@ -86,3 +86,35 @@ export const monthlyBudgets = sqliteTable('monthly_budgets', {
   amount: integer('amount').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
+
+export const financeCategoryGroups = sqliteTable(
+  'finance_category_groups',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    type: text('type', { enum: ['expense', 'income'] }).notNull(),
+    name: text('name').notNull(),
+    sortOrder: integer('sort_order').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('finance_category_groups_type_name_uidx').on(table.type, table.name),
+  ],
+);
+
+export const financeCategories = sqliteTable(
+  'finance_categories',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    groupId: integer('group_id')
+      .notNull()
+      .references(() => financeCategoryGroups.id, { onDelete: 'restrict' }),
+    type: text('type', { enum: ['expense', 'income'] }).notNull(),
+    name: text('name').notNull(),
+    colorKey: text('color_key').notNull(),
+    sortOrder: integer('sort_order').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('finance_categories_type_name_uidx').on(table.type, table.name),
+  ],
+);

@@ -26,6 +26,8 @@ export type FinanceCategory = ExpenseCategory | IncomeCategory;
 
 export const MAX_NOTE_LENGTH = 100;
 export const MAX_RECURRING_TITLE_LENGTH = 60;
+export const MAX_CATEGORY_GROUP_NAME_LENGTH = 30;
+export const MAX_CATEGORY_NAME_LENGTH = 30;
 export const MIN_TRANSACTION_AMOUNT = 1;
 export const MAX_FINANCE_AMOUNT = 100_000_000;
 export const MIN_DAY_OF_MONTH = 1;
@@ -37,73 +39,203 @@ export interface CategoryStyle {
   strokeColor: string;
 }
 
-const DEFAULT_CATEGORY_STYLE: CategoryStyle = {
-  badgeClass: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200',
-  barClass: 'bg-slate-400',
-  strokeColor: '#94a3b8',
-};
+export const CATEGORY_COLOR_KEYS = [
+  'orange',
+  'amber',
+  'sky',
+  'indigo',
+  'violet',
+  'rose',
+  'pink',
+  'teal',
+  'emerald',
+  'green',
+  'cyan',
+  'slate',
+] as const;
 
-export const CATEGORY_STYLES: Record<string, CategoryStyle> = {
-  食費: {
+export type CategoryColorKey = (typeof CATEGORY_COLOR_KEYS)[number];
+
+export const DEFAULT_CATEGORY_COLOR_KEY: CategoryColorKey = 'slate';
+
+export interface CategoryColorPreset extends CategoryStyle {
+  key: CategoryColorKey;
+  label: string;
+}
+
+export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPreset> = {
+  orange: {
+    key: 'orange',
+    label: 'オレンジ',
     badgeClass: 'bg-orange-50 text-orange-700 ring-1 ring-orange-200',
     barClass: 'bg-orange-400',
     strokeColor: '#fb923c',
   },
-  日用品: {
+  amber: {
+    key: 'amber',
+    label: 'アンバー',
     badgeClass: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200',
     barClass: 'bg-amber-400',
     strokeColor: '#fbbf24',
   },
-  交通費: {
+  sky: {
+    key: 'sky',
+    label: 'スカイ',
     badgeClass: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200',
     barClass: 'bg-sky-400',
     strokeColor: '#38bdf8',
   },
-  '住居・光熱通信': {
+  indigo: {
+    key: 'indigo',
+    label: 'インディゴ',
     badgeClass: 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200',
     barClass: 'bg-indigo-400',
     strokeColor: '#818cf8',
   },
-  '趣味・娯楽': {
+  violet: {
+    key: 'violet',
+    label: 'バイオレット',
     badgeClass: 'bg-violet-50 text-violet-700 ring-1 ring-violet-200',
     barClass: 'bg-violet-400',
     strokeColor: '#a78bfa',
   },
-  '医療・健康': {
+  rose: {
+    key: 'rose',
+    label: 'ローズ',
     badgeClass: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200',
     barClass: 'bg-rose-400',
     strokeColor: '#fb7185',
   },
-  '衣服・美容': {
+  pink: {
+    key: 'pink',
+    label: 'ピンク',
     badgeClass: 'bg-pink-50 text-pink-700 ring-1 ring-pink-200',
     barClass: 'bg-pink-400',
     strokeColor: '#f472b6',
   },
-  交際費: {
+  teal: {
+    key: 'teal',
+    label: 'ティール',
     badgeClass: 'bg-teal-50 text-teal-700 ring-1 ring-teal-200',
     barClass: 'bg-teal-400',
     strokeColor: '#2dd4bf',
   },
-  給与: {
+  emerald: {
+    key: 'emerald',
+    label: 'エメラルド',
     badgeClass: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
     barClass: 'bg-emerald-500',
     strokeColor: '#10b981',
   },
-  '賞与・副収入': {
+  green: {
+    key: 'green',
+    label: 'グリーン',
     badgeClass: 'bg-green-50 text-green-700 ring-1 ring-green-200',
     barClass: 'bg-green-500',
     strokeColor: '#22c55e',
   },
-  臨時収入: {
+  cyan: {
+    key: 'cyan',
+    label: 'シアン',
     badgeClass: 'bg-cyan-50 text-cyan-700 ring-1 ring-cyan-200',
     barClass: 'bg-cyan-500',
     strokeColor: '#06b6d4',
   },
+  slate: {
+    key: 'slate',
+    label: 'スレート',
+    badgeClass: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200',
+    barClass: 'bg-slate-400',
+    strokeColor: '#94a3b8',
+  },
+};
+
+export const CATEGORY_COLOR_LIST: readonly CategoryColorPreset[] = CATEGORY_COLOR_KEYS.map(
+  (key) => CATEGORY_COLOR_PALETTE[key],
+);
+
+export const DEFAULT_CATEGORY_STYLE: CategoryStyle = CATEGORY_COLOR_PALETTE.slate;
+
+export interface DefaultCategorySeedItem {
+  name: string;
+  colorKey: CategoryColorKey;
+}
+
+export interface DefaultCategorySeedGroup {
+  type: TransactionType;
+  name: string;
+  categories: readonly DefaultCategorySeedItem[];
+}
+
+export const DEFAULT_CATEGORY_SEED_GROUPS: readonly DefaultCategorySeedGroup[] = [
+  {
+    type: 'expense',
+    name: '生活基本費',
+    categories: [
+      { name: '食費', colorKey: 'orange' },
+      { name: '日用品', colorKey: 'amber' },
+      { name: '医療・健康', colorKey: 'rose' },
+    ],
+  },
+  {
+    type: 'expense',
+    name: '固定・インフラ',
+    categories: [
+      { name: '住居・光熱通信', colorKey: 'indigo' },
+      { name: '交通費', colorKey: 'sky' },
+    ],
+  },
+  {
+    type: 'expense',
+    name: 'ゆとり・自己投資',
+    categories: [
+      { name: '趣味・娯楽', colorKey: 'violet' },
+      { name: '衣服・美容', colorKey: 'pink' },
+      { name: '交際費', colorKey: 'teal' },
+    ],
+  },
+  {
+    type: 'expense',
+    name: 'その他',
+    categories: [{ name: 'その他', colorKey: 'slate' }],
+  },
+  {
+    type: 'income',
+    name: '定期収入',
+    categories: [{ name: '給与', colorKey: 'emerald' }],
+  },
+  {
+    type: 'income',
+    name: '臨時・その他収入',
+    categories: [
+      { name: '賞与・副収入', colorKey: 'green' },
+      { name: '臨時収入', colorKey: 'cyan' },
+      { name: 'その他', colorKey: 'slate' },
+    ],
+  },
+];
+
+export const CATEGORY_STYLES: Record<string, CategoryStyle> = {
+  食費: CATEGORY_COLOR_PALETTE.orange,
+  日用品: CATEGORY_COLOR_PALETTE.amber,
+  交通費: CATEGORY_COLOR_PALETTE.sky,
+  '住居・光熱通信': CATEGORY_COLOR_PALETTE.indigo,
+  '趣味・娯楽': CATEGORY_COLOR_PALETTE.violet,
+  '医療・健康': CATEGORY_COLOR_PALETTE.rose,
+  '衣服・美容': CATEGORY_COLOR_PALETTE.pink,
+  交際費: CATEGORY_COLOR_PALETTE.teal,
+  給与: CATEGORY_COLOR_PALETTE.emerald,
+  '賞与・副収入': CATEGORY_COLOR_PALETTE.green,
+  臨時収入: CATEGORY_COLOR_PALETTE.cyan,
   その他: DEFAULT_CATEGORY_STYLE,
 };
 
 export function isValidTransactionType(value: string): value is TransactionType {
   return (TRANSACTION_TYPES as readonly string[]).includes(value);
+}
+
+export function isValidCategoryColorKey(value: string): value is CategoryColorKey {
+  return (CATEGORY_COLOR_KEYS as readonly string[]).includes(value);
 }
 
 export function getCategoriesForType(type: TransactionType): readonly string[] {
@@ -114,7 +246,20 @@ export function isValidCategoryForType(type: TransactionType, category: string):
   return getCategoriesForType(type).includes(category);
 }
 
-export function getCategoryStyle(category: string): CategoryStyle {
+export function getCategoryStyleByColorKey(colorKey: string | null | undefined): CategoryStyle {
+  if (colorKey && isValidCategoryColorKey(colorKey)) {
+    return CATEGORY_COLOR_PALETTE[colorKey];
+  }
+  return DEFAULT_CATEGORY_STYLE;
+}
+
+export function getCategoryStyle(
+  category: string,
+  colorKeyMap?: Readonly<Record<string, string>>,
+): CategoryStyle {
+  if (colorKeyMap && Object.prototype.hasOwnProperty.call(colorKeyMap, category)) {
+    return getCategoryStyleByColorKey(colorKeyMap[category]);
+  }
   return CATEGORY_STYLES[category] ?? DEFAULT_CATEGORY_STYLE;
 }
 

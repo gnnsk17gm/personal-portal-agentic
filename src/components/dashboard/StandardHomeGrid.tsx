@@ -193,7 +193,12 @@ export default async function StandardHomeGrid() {
           {financeSummary.month}
         </span>
       ),
-      content: <FinanceTileContent summary={financeSummary} />,
+      content: (
+        <FinanceTileContent
+          summary={financeSummary}
+          colorMap={financeOverview.categoryCatalog.expenseColorMap}
+        />
+      ),
     },
   };
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Calendar } from "lucide-react";
 import AmexCsvImportModal from "@/components/finance/AmexCsvImportModal";
 import CategoryBreakdown from "@/components/finance/CategoryBreakdown";
+import CategoryManageModal from "@/components/finance/CategoryManageModal";
 import FinanceSummaryCards from "@/components/finance/FinanceSummaryCards";
 import QuickTransactionForm from "@/components/finance/QuickTransactionForm";
 import RecurringExpenseManager from "@/components/finance/RecurringExpenseManager";
@@ -90,10 +91,23 @@ export default async function FinancePage({
           </nav>
 
           {/* 固定費・サブスク管理モーダルボタン */}
-          <RecurringExpenseManager items={overview.recurringList} />
+          <RecurringExpenseManager
+            items={overview.recurringList}
+            expenseGroups={overview.categoryCatalog.expenseGroups}
+            expenseColorMap={overview.categoryCatalog.expenseColorMap}
+          />
 
           {/* AMEX 利用明細 CSV インポートボタン */}
-          <AmexCsvImportModal currentMonth={month} />
+          <AmexCsvImportModal
+            currentMonth={month}
+            expenseGroups={overview.categoryCatalog.expenseGroups}
+          />
+
+          {/* カテゴリグループ・カテゴリ管理モーダルボタン */}
+          <CategoryManageModal
+            expenseGroups={overview.categoryCatalog.expenseGroups}
+            incomeGroups={overview.categoryCatalog.incomeGroups}
+          />
         </div>
       </div>
 
@@ -102,10 +116,17 @@ export default async function FinancePage({
 
       {/* クイック収支入力 & カテゴリ別内訳 */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <QuickTransactionForm todayDate={todayDate} yesterdayDate={yesterdayDate} />
+        <QuickTransactionForm
+          todayDate={todayDate}
+          yesterdayDate={yesterdayDate}
+          expenseGroups={overview.categoryCatalog.expenseGroups}
+          incomeGroups={overview.categoryCatalog.incomeGroups}
+        />
         <CategoryBreakdown
           month={month}
           items={overview.categoryBreakdown}
+          groupItems={overview.groupBreakdown}
+          colorMap={overview.categoryCatalog.expenseColorMap}
           totalExpense={overview.summary.totalExpense}
           selectedCategory={selectedCategory}
         />
@@ -116,6 +137,10 @@ export default async function FinancePage({
         month={month}
         transactions={overview.transactions}
         selectedCategory={selectedCategory}
+        expenseGroups={overview.categoryCatalog.expenseGroups}
+        incomeGroups={overview.categoryCatalog.incomeGroups}
+        expenseColorMap={overview.categoryCatalog.expenseColorMap}
+        incomeColorMap={overview.categoryCatalog.incomeColorMap}
       />
     </div>
   );

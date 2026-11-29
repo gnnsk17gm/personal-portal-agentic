@@ -9,8 +9,8 @@ import {
   updateRecurringExpenseAction,
 } from "@/app/finance/actions";
 import type { RecurringExpenseRecord } from "@/lib/finance";
+import type { CategoryGroupWithCategories } from "@/lib/financeCategories";
 import {
-  EXPENSE_CATEGORIES,
   MAX_DAY_OF_MONTH,
   MAX_RECURRING_TITLE_LENGTH,
   MIN_DAY_OF_MONTH,
@@ -20,24 +20,40 @@ import {
 
 interface RecurringExpenseManagerProps {
   items: RecurringExpenseRecord[];
+  expenseGroups: CategoryGroupWithCategories[];
+  expenseColorMap: Record<string, string>;
 }
 
-export default function RecurringExpenseManager({ items }: RecurringExpenseManagerProps) {
+export default function RecurringExpenseManager({
+  items,
+  expenseGroups,
+  expenseColorMap,
+}: RecurringExpenseManagerProps) {
+  const nonEmptyGroups = expenseGroups.filter((g) => g.categories.length > 0);
+  const allExpenseNames = nonEmptyGroups.flatMap((g) => g.categories.map((c) => c.name));
+  const defaultExpenseCategory = allExpenseNames.includes("住居・光熱通信")
+    ? "住居・光熱通信"
+    : (allExpenseNames[0] ?? "");
+
   const [isOpen, setIsOpen] = useState(false);
 
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState<string>("住居・光熱通信");
+  const [category, setCategory] = useState<string>(defaultExpenseCategory);
   const [dayOfMonth, setDayOfMonth] = useState("1");
   const [error, setError] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editAmount, setEditAmount] = useState("");
-  const [editCategory, setEditCategory] = useState<string>(EXPENSE_CATEGORIES[0]);
+  const [editCategory, setEditCategory] = useState<string>(defaultExpenseCategory);
   const [editDay, setEditDay] = useState("1");
 
   const [pending, startTransition] = useTransition();
+
+  const effectiveCreateCategory = allExpenseNames.includes(category)
+    ? category
+    : defaultExpenseCategory;
 
   const activeItems = items.filter((item) => item.isActive);
   const activeCount = activeItems.length;
@@ -69,7 +85,7 @@ export default function RecurringExpenseManager({ items }: RecurringExpenseManag
     const formData = new FormData();
     formData.set("title", title);
     formData.set("amount", amount);
-    formData.set("category", category);
+    formData.set("category", effectiveCreateCategory);
     formData.set("dayOfMonth", dayOfMonth);
 
     startTransition(async () => {
@@ -229,15 +245,19 @@ export default function RecurringExpenseManager({ items }: RecurringExpenseManag
                   className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none sm:col-span-2"
                 />
                 <select
-                  value={category}
+                  value={effectiveCreateCategory}
                   onChange={(e) => setCategory(e.target.value)}
                   aria-label="固定費のカテゴリ"
                   className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none sm:col-span-3"
                 >
-                  {EXPENSE_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
+                  {nonEmptyGroups.map((group) => (
+                    <optgroup key={group.id} label={group.name}>
+                      {group.categories.map((cat) => (
+                        <option key={cat.id} value={cat.name}>
+                          {cat.name}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
                 <div className="flex items-center gap-1 sm:col-span-2">
@@ -279,7 +299,7 @@ export default function RecurringExpenseManager({ items }: RecurringExpenseManag
                 <div className="divide-y divide-slate-100">
                   {items.map((item) => {
                     const isEditing = editingId === item.id;
-                    const style = getCategoryStyle(item.category);
+                    const style = getCategoryStyle(item.category, expenseColorMap);
 
                     if (isEditing) {
                       return (
@@ -301,10 +321,17 @@ export default function RecurringExpenseManager({ items }: RecurringExpenseManag
                             aria-label="カテゴリ"
                             className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 sm:col-span-3"
                           >
-                            {EXPENSE_CATEGORIES.map((cat) => (
-                              <option key={cat} value={cat}>
-                                {cat}
-                              </option>
+                            {!allExpenseNames.includes(editCategory) && editCategory ? (
+                              <option value={editCategory}>{editCategory}（未登録）</option>
+                            ) : null}
+                            {nonEmptyGroups.map((group) => (
+                              <optgroup key={group.id} label={group.name}>
+                                {group.categories.map((cat) => (
+                                  <option key={cat.id} value={cat.name}>
+                                    {cat.name}
+                                  </option>
+                                ))}
+                              </optgroup>
                             ))}
                           </select>
                           <input

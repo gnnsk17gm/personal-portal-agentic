@@ -359,19 +359,31 @@ export function inferCategoryByKeyword(normalizedNote: string): ExpenseCategory 
 
 /**
  * 過去履歴（優先度 1）→ キーワード辞書（優先度 2）→ 「その他」の順で支出カテゴリを推測する。
+ * validCategories が渡された場合は DB 上の有効カテゴリ一覧に照合する。
  */
 export function inferExpenseCategory(
   normalizedNote: string,
   historyMap?: ReadonlyMap<string, string>,
-): { category: ExpenseCategory; source: 'history' | 'keyword' | 'default' } {
+  validCategories?: ReadonlySet<string>,
+): { category: string; source: 'history' | 'keyword' | 'default' } {
+  const isValid = (cat: string): boolean =>
+    validCategories ? validCategories.has(cat) : isValidCategoryForType('expense', cat);
+
   const fromHistory = historyMap?.get(normalizedNote);
-  if (fromHistory && isValidCategoryForType('expense', fromHistory)) {
-    return { category: fromHistory as ExpenseCategory, source: 'history' };
+  if (fromHistory && isValid(fromHistory)) {
+    return { category: fromHistory, source: 'history' };
   }
 
   const fromKeyword = inferCategoryByKeyword(normalizedNote);
-  if (fromKeyword) {
+  if (fromKeyword && isValid(fromKeyword)) {
     return { category: fromKeyword, source: 'keyword' };
+  }
+
+  if (validCategories && !validCategories.has('その他')) {
+    const first = validCategories.values().next().value;
+    if (typeof first === 'string') {
+      return { category: first, source: 'default' };
+    }
   }
 
   return { category: 'その他', source: 'default' };

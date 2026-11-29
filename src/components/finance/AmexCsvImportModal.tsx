@@ -8,20 +8,21 @@ import {
 } from "@/app/finance/actions";
 import { decodeCsvBuffer, parseAmexCsv } from "@/lib/amexCsvParser";
 import type { ClassifiedAmexRow } from "@/lib/finance";
-import {
-  EXPENSE_CATEGORIES,
-  MAX_NOTE_LENGTH,
-  formatYen,
-  type ExpenseCategory,
-} from "@/lib/finance-constants";
+import type { CategoryGroupWithCategories } from "@/lib/financeCategories";
+import { MAX_NOTE_LENGTH, formatYen } from "@/lib/finance-constants";
 
 interface AmexCsvImportModalProps {
   currentMonth: string;
+  expenseGroups: CategoryGroupWithCategories[];
 }
 
 type ModalStep = "select" | "preview";
 
-export default function AmexCsvImportModal({ currentMonth }: AmexCsvImportModalProps) {
+export default function AmexCsvImportModal({
+  currentMonth,
+  expenseGroups,
+}: AmexCsvImportModalProps) {
+  const nonEmptyGroups = expenseGroups.filter((g) => g.categories.length > 0);
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<ModalStep>("select");
   const [fileName, setFileName] = useState<string>("");
@@ -151,7 +152,7 @@ export default function AmexCsvImportModal({ currentMonth }: AmexCsvImportModalP
     );
   };
 
-  const handleCategoryChange = (rowIndex: number, nextCategory: ExpenseCategory) => {
+  const handleCategoryChange = (rowIndex: number, nextCategory: string) => {
     setRows((prev) =>
       prev.map((row) =>
         row.rowIndex === rowIndex ? { ...row, category: nextCategory } : row,
@@ -411,18 +412,19 @@ export default function AmexCsvImportModal({ currentMonth }: AmexCsvImportModalP
                                 value={row.category}
                                 disabled={isNegative || pending}
                                 onChange={(e) =>
-                                  handleCategoryChange(
-                                    row.rowIndex,
-                                    e.target.value as ExpenseCategory,
-                                  )
+                                  handleCategoryChange(row.rowIndex, e.target.value)
                                 }
                                 aria-label={`${row.rowIndex}行目のカテゴリ`}
                                 className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 focus:border-slate-400 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
                               >
-                                {EXPENSE_CATEGORIES.map((cat) => (
-                                  <option key={cat} value={cat}>
-                                    {cat}
-                                  </option>
+                                {nonEmptyGroups.map((group) => (
+                                  <optgroup key={group.id} label={group.name}>
+                                    {group.categories.map((cat) => (
+                                      <option key={cat.id} value={cat.name}>
+                                        {cat.name}
+                                      </option>
+                                    ))}
+                                  </optgroup>
                                 ))}
                               </select>
                             </td>

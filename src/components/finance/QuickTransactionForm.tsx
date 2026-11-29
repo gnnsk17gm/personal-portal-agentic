@@ -1,39 +1,51 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { Plus } from "lucide-react";
 import { createTransactionAction } from "@/app/finance/actions";
-import {
-  EXPENSE_CATEGORIES,
-  INCOME_CATEGORIES,
-  MAX_NOTE_LENGTH,
-  type TransactionType,
-} from "@/lib/finance-constants";
+import type { CategoryGroupWithCategories } from "@/lib/financeCategories";
+import { MAX_NOTE_LENGTH, type TransactionType } from "@/lib/finance-constants";
 
 interface QuickTransactionFormProps {
   todayDate: string;
   yesterdayDate: string;
+  expenseGroups: CategoryGroupWithCategories[];
+  incomeGroups: CategoryGroupWithCategories[];
 }
 
 export default function QuickTransactionForm({
   todayDate,
   yesterdayDate,
+  expenseGroups,
+  incomeGroups,
 }: QuickTransactionFormProps) {
   const [type, setType] = useState<TransactionType>("expense");
   const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState<string>(EXPENSE_CATEGORIES[0]);
+  const firstExpense = expenseGroups.flatMap((g) => g.categories)[0]?.name ?? "";
+  const [category, setCategory] = useState<string>(firstExpense);
   const [date, setDate] = useState(todayDate);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  const categories = type === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+  const activeGroups = useMemo(
+    () => (type === "expense" ? expenseGroups : incomeGroups).filter((g) => g.categories.length > 0),
+    [type, expenseGroups, incomeGroups],
+  );
+  const availableNames = useMemo(
+    () => activeGroups.flatMap((g) => g.categories.map((c) => c.name)),
+    [activeGroups],
+  );
+  const effectiveCategory = availableNames.includes(category)
+    ? category
+    : (availableNames[0] ?? "");
 
   const handleTypeChange = (nextType: TransactionType) => {
     setType(nextType);
-    const nextCategories = nextType === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
-    setCategory(nextCategories[0]);
+    const nextGroups = nextType === "expense" ? expenseGroups : incomeGroups;
+    const nextFirst = nextGroups.flatMap((g) => g.categories)[0]?.name ?? "";
+    setCategory(nextFirst);
     setError(null);
   };
 
@@ -45,7 +57,7 @@ export default function QuickTransactionForm({
     const formData = new FormData();
     formData.set("type", type);
     formData.set("amount", amount);
-    formData.set("category", category);
+    formData.set("category", effectiveCategory);
     formData.set("date", date);
     formData.set("note", note);
 
@@ -132,14 +144,18 @@ export default function QuickTransactionForm({
             </label>
             <select
               id="quick-category"
-              value={category}
+              value={effectiveCategory}
               onChange={(e) => setCategory(e.target.value)}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
             >
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
+              {activeGroups.map((group) => (
+                <optgroup key={group.id} label={group.name}>
+                  {group.categories.map((cat) => (
+                    <option key={cat.id} value={cat.name}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>

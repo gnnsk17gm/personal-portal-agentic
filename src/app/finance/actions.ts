@@ -15,6 +15,16 @@ import {
   type BulkCreateTransactionItem,
   type ClassifiedAmexRow,
 } from '@/lib/finance';
+import {
+  createCategoryGroup,
+  createFinanceCategory,
+  deleteCategoryGroup,
+  deleteFinanceCategory,
+  reorderCategoriesInGroup,
+  reorderCategoryGroups,
+  updateCategoryGroup,
+  updateFinanceCategory,
+} from '@/lib/financeCategories';
 import { isValidTransactionType, type TransactionType } from '@/lib/finance-constants';
 
 export interface FinanceActionResult {
@@ -329,4 +339,159 @@ export async function importAmexTransactionsAction(
       error: e instanceof Error ? e.message : '一括登録に失敗しました',
     };
   }
+}
+
+// ---------------------------------------------------------------------------
+// カテゴリグループ & カテゴリ管理 Server Actions
+// ---------------------------------------------------------------------------
+
+function revalidateFinanceAndHome(): void {
+  revalidatePath('/finance');
+  revalidatePath('/');
+}
+
+export async function createCategoryGroupAction(input: {
+  type: TransactionType;
+  name: string;
+}): Promise<FinanceActionResult> {
+  try {
+    createCategoryGroup(input);
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'カテゴリグループの作成に失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+export async function updateCategoryGroupAction(
+  id: number,
+  input: { name: string },
+): Promise<FinanceActionResult> {
+  try {
+    const updated = updateCategoryGroup(id, input);
+    if (!updated) {
+      return { ok: false, error: '対象のカテゴリグループが見つかりませんでした' };
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'カテゴリグループの更新に失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+export async function deleteCategoryGroupAction(id: number): Promise<FinanceActionResult> {
+  try {
+    const deleted = deleteCategoryGroup(id);
+    if (!deleted) {
+      return { ok: false, error: '対象のカテゴリグループが見つかりませんでした' };
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'カテゴリグループの削除に失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+export async function reorderCategoryGroupsAction(
+  type: TransactionType,
+  orderedGroupIds: number[],
+): Promise<FinanceActionResult> {
+  try {
+    reorderCategoryGroups(type, orderedGroupIds);
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'カテゴリグループの並び替えに失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+export async function createFinanceCategoryAction(input: {
+  groupId: number;
+  name: string;
+  colorKey: string;
+}): Promise<FinanceActionResult> {
+  try {
+    createFinanceCategory(input);
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'カテゴリの作成に失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+export async function updateFinanceCategoryAction(
+  id: number,
+  input: { groupId?: number; name?: string; colorKey?: string },
+): Promise<FinanceActionResult> {
+  try {
+    const updated = updateFinanceCategory(id, input);
+    if (!updated) {
+      return { ok: false, error: '対象のカテゴリが見つかりませんでした' };
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'カテゴリの更新に失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+export async function deleteFinanceCategoryAction(
+  id: number,
+  migrateToCategoryId?: number | null,
+): Promise<FinanceActionResult> {
+  try {
+    const deleted = deleteFinanceCategory(id, { migrateToCategoryId });
+    if (!deleted) {
+      return { ok: false, error: '対象のカテゴリが見つかりませんでした' };
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'カテゴリの削除に失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+export async function reorderCategoriesInGroupAction(
+  groupId: number,
+  orderedCategoryIds: number[],
+): Promise<FinanceActionResult> {
+  try {
+    reorderCategoriesInGroup(groupId, orderedCategoryIds);
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'カテゴリの並び替えに失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
 }

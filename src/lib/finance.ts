@@ -18,11 +18,15 @@ import {
   MAX_RECURRING_TITLE_LENGTH,
   MIN_DAY_OF_MONTH,
   MIN_TRANSACTION_AMOUNT,
-  isValidCategoryForType,
   isValidTransactionType,
-  type ExpenseCategory,
   type TransactionType,
 } from '@/lib/finance-constants';
+import {
+  calculateGroupBreakdown,
+  getFinanceCategoryCatalog,
+  isCategoryRegisteredForType,
+  listCategoryNamesByType,
+} from '@/lib/financeCategories';
 
 export type FinanceTransactionRecord = typeof financeTransactions.$inferSelect;
 export type RecurringExpenseRecord = typeof recurringExpenses.$inferSelect;
@@ -191,7 +195,7 @@ export function createTransaction(
     throw new Error('収支種別が不正です');
   }
   const amount = validateAmount(input.amount, MIN_TRANSACTION_AMOUNT);
-  if (!isValidCategoryForType(input.type, input.category)) {
+  if (!isCategoryRegisteredForType(input.type, input.category, db)) {
     throw new Error('選択された種別に対してカテゴリが不正です');
   }
   if (!isValidDate(input.date)) {
@@ -233,7 +237,7 @@ export function updateTransaction(
     throw new Error('収支種別が不正です');
   }
   const amount = validateAmount(input.amount, MIN_TRANSACTION_AMOUNT);
-  if (!isValidCategoryForType(nextType, input.category)) {
+  if (!isCategoryRegisteredForType(nextType, input.category, db)) {
     throw new Error('選択された種別に対してカテゴリが不正です');
   }
   if (!isValidDate(input.date)) {
@@ -361,7 +365,7 @@ export function createRecurringExpense(
 ): RecurringExpenseRecord {
   const title = validateRecurringTitle(input.title);
   const amount = validateAmount(input.amount, MIN_TRANSACTION_AMOUNT);
-  if (!isValidCategoryForType('expense', input.category)) {
+  if (!isCategoryRegisteredForType('expense', input.category, db)) {
     throw new Error('固定費のカテゴリが不正です');
   }
   const dayOfMonth = validateDayOfMonth(input.dayOfMonth);
@@ -397,7 +401,7 @@ export function updateRecurringExpense(
 
   const title = validateRecurringTitle(input.title);
   const amount = validateAmount(input.amount, MIN_TRANSACTION_AMOUNT);
-  if (!isValidCategoryForType('expense', input.category)) {
+  if (!isCategoryRegisteredForType('expense', input.category, db)) {
     throw new Error('固定費のカテゴリが不正です');
   }
   const dayOfMonth = validateDayOfMonth(input.dayOfMonth);
@@ -639,6 +643,8 @@ export function getMonthlyFinanceOverview(month: string, db: AppDb = getDb()) {
     budget,
   });
   const categoryBreakdown = calculateCategoryBreakdown(transactions);
+  const categoryCatalog = getFinanceCategoryCatalog(db);
+  const groupBreakdown = calculateGroupBreakdown(transactions, categoryCatalog.expenseGroups);
   const recurringList = listRecurringExpenses(db);
 
   return {
@@ -648,6 +654,8 @@ export function getMonthlyFinanceOverview(month: string, db: AppDb = getDb()) {
     transactions,
     summary,
     categoryBreakdown,
+    groupBreakdown,
+    categoryCatalog,
     recurringList,
   };
 }
@@ -681,7 +689,7 @@ export interface ClassifiedAmexRow {
   date: string;
   note: string;
   amount: number;
-  category: ExpenseCategory;
+  category: string;
   categorySource: 'history' | 'keyword' | 'default';
   status: AmexImportRowStatus;
   selected: boolean;
@@ -737,10 +745,12 @@ export function findExistingTransactionKeyCounts(
 export function getLatestExpenseCategoriesByNote(
   normalizedNotes: readonly string[],
   db: AppDb = getDb(),
-): Map<string, ExpenseCategory> {
+): Map<string, string> {
   const targetNotes = new Set(normalizedNotes.filter((n) => n.length > 0));
-  const result = new Map<string, ExpenseCategory>();
+  const result = new Map<string, string>();
   if (targetNotes.size === 0) return result;
+
+  const validExpenseSet = new Set(listCategoryNamesByType('expense', db));
 
   const rows = db
     .select({
@@ -757,8 +767,8 @@ export function getLatestExpenseCategoriesByNote(
     if (!targetNotes.has(normalized) || result.has(normalized)) {
       continue;
     }
-    if (isValidCategoryForType('expense', row.category)) {
-      result.set(normalized, row.category as ExpenseCategory);
+    if (validExpenseSet.has(row.category)) {
+      result.set(normalized, row.category);
     }
     if (result.size === targetNotes.size) {
       break;
@@ -785,10 +795,11 @@ export function classifyAmexImportRows(
     rows.map((r) => normalizeMerchantNote(r.note)),
     db,
   );
+  const validExpenseSet = new Set(listCategoryNamesByType('expense', db));
 
   return rows.map((row) => {
     const normalizedNote = normalizeMerchantNote(row.note);
-    const inferred = inferExpenseCategory(normalizedNote, historyMap);
+    const inferred = inferExpenseCategory(normalizedNote, historyMap, validExpenseSet);
 
     if (row.amount <= 0) {
       return {
@@ -842,10 +853,11 @@ export function bulkCreateTransactions(
 ): FinanceTransactionRecord[] {
   if (items.length === 0) return [];
 
+  const validExpenseSet = new Set(listCategoryNamesByType('expense', db));
   const createdAt = new Date().toISOString();
   const validated = items.map((item, idx) => {
     const amount = validateAmount(item.amount, MIN_TRANSACTION_AMOUNT);
-    if (!isValidCategoryForType('expense', item.category)) {
+    if (!validExpenseSet.has(item.category)) {
       throw new Error(`${idx + 1}行目のカテゴリが不正です`);
     }
     if (!isValidDate(item.date)) {

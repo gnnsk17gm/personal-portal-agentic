@@ -4,6 +4,7 @@ import { getCategoryStyle } from "@/lib/finance-constants";
 interface MiniDonutChartProps {
   items: readonly CategoryBreakdownItem[];
   totalExpense: number;
+  colorMap?: Readonly<Record<string, string>>;
 }
 
 const CHART_SIZE = 92;
@@ -15,7 +16,11 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
  * ダッシュボード Finance タイル用の純粋 SVG ミニドーナツグラフ。
  * 支出 0 円時はグレーのプレースホルダーリングを表示する。
  */
-export default function MiniDonutChart({ items, totalExpense }: MiniDonutChartProps) {
+export default function MiniDonutChart({
+  items,
+  totalExpense,
+  colorMap,
+}: MiniDonutChartProps) {
   const hasExpenses = totalExpense > 0 && items.length > 0;
 
   const segments = hasExpenses
@@ -33,7 +38,7 @@ export default function MiniDonutChart({ items, totalExpense }: MiniDonutChartPr
         const length = ratio * CIRCUMFERENCE;
         acc.push({
           category: item.category,
-          color: getCategoryStyle(item.category).strokeColor,
+          color: getCategoryStyle(item.category, colorMap).strokeColor,
           length,
           offset: prevEnd,
         });

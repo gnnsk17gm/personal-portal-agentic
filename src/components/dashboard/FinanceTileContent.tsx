@@ -4,6 +4,7 @@ import { formatSignedYen, formatYen, getCategoryStyle } from "@/lib/finance-cons
 
 interface FinanceTileContentProps {
   summary: FinanceTileSummary;
+  colorMap?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -11,7 +12,7 @@ interface FinanceTileContentProps {
  * - 上段: 今月の支出合計、予算残り＆消化率プログレスバー（予算未設定時は収支バランス）
  * - 下段: ミニドーナツグラフ＆上位3カテゴリ凡例
  */
-export default function FinanceTileContent({ summary }: FinanceTileContentProps) {
+export default function FinanceTileContent({ summary, colorMap }: FinanceTileContentProps) {
   const barColorClass = summary.isOverBudget
     ? "bg-rose-500"
     : (summary.budgetUsagePercent ?? 0) >= 80
@@ -87,7 +88,11 @@ export default function FinanceTileContent({ summary }: FinanceTileContentProps)
 
       {/* 下段エリア: ミニドーナツグラフ ＆ 上位カテゴリ凡例 */}
       <div className="flex min-h-0 flex-1 items-center gap-4 border-t border-slate-100 pt-3">
-        <MiniDonutChart items={summary.allCategories} totalExpense={summary.totalExpense} />
+        <MiniDonutChart
+          items={summary.allCategories}
+          totalExpense={summary.totalExpense}
+          colorMap={colorMap}
+        />
 
         <div className="min-w-0 flex-1">
           {summary.hasExpenses ? (
@@ -100,7 +105,7 @@ export default function FinanceTileContent({ summary }: FinanceTileContentProps)
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span
-                        className={`h-2 w-2 shrink-0 rounded-full ${getCategoryStyle(item.category).barClass}`}
+                        className={`h-2 w-2 shrink-0 rounded-full ${getCategoryStyle(item.category, colorMap).barClass}`}
                         aria-hidden="true"
                       />
                       <span className="truncate text-slate-700">{item.category}</span>

@@ -5,12 +5,10 @@ import { useRouter } from "next/navigation";
 import { Check, Pencil, Search, Trash2, X } from "lucide-react";
 import { deleteTransactionAction, updateTransactionAction } from "@/app/finance/actions";
 import type { FinanceTransactionRecord } from "@/lib/finance";
+import type { CategoryGroupWithCategories } from "@/lib/financeCategories";
 import {
-  EXPENSE_CATEGORIES,
-  INCOME_CATEGORIES,
   MAX_NOTE_LENGTH,
   formatYen,
-  getCategoriesForType,
   getCategoryStyle,
   type TransactionType,
 } from "@/lib/finance-constants";
@@ -19,16 +17,22 @@ interface TransactionListProps {
   month: string;
   transactions: FinanceTransactionRecord[];
   selectedCategory: string | null;
+  expenseGroups: CategoryGroupWithCategories[];
+  incomeGroups: CategoryGroupWithCategories[];
+  expenseColorMap: Record<string, string>;
+  incomeColorMap: Record<string, string>;
 }
 
 type TypeFilter = "all" | TransactionType;
-
-const ALL_CATEGORIES = Array.from(new Set([...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES]));
 
 export default function TransactionList({
   month,
   transactions,
   selectedCategory,
+  expenseGroups,
+  incomeGroups,
+  expenseColorMap,
+  incomeColorMap,
 }: TransactionListProps) {
   const router = useRouter();
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
@@ -165,11 +169,28 @@ export default function TransactionList({
             className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-slate-400 focus:outline-none"
           >
             <option value="">すべてのカテゴリ</option>
-            {ALL_CATEGORIES.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
+            {expenseGroups
+              .filter((g) => g.categories.length > 0)
+              .map((group) => (
+                <optgroup key={`filter-exp-${group.id}`} label={`[支出] ${group.name}`}>
+                  {group.categories.map((cat) => (
+                    <option key={`filter-exp-cat-${cat.id}`} value={cat.name}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            {incomeGroups
+              .filter((g) => g.categories.length > 0)
+              .map((group) => (
+                <optgroup key={`filter-inc-${group.id}`} label={`[収入] ${group.name}`}>
+                  {group.categories.map((cat) => (
+                    <option key={`filter-inc-cat-${cat.id}`} value={cat.name}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
           </select>
 
           {/* キーワード検索 */}
@@ -205,11 +226,19 @@ export default function TransactionList({
         <div className="divide-y divide-slate-100">
           {filtered.map((tx) => {
             const isEditing = editingId === tx.id;
-            const style = getCategoryStyle(tx.category);
+            const style = getCategoryStyle(
+              tx.category,
+              tx.type === "expense" ? expenseColorMap : incomeColorMap,
+            );
             const isRecurring = tx.billingMonth !== null;
 
             if (isEditing) {
-              const categories = getCategoriesForType(tx.type);
+              const groups = (tx.type === "expense" ? expenseGroups : incomeGroups).filter(
+                (g) => g.categories.length > 0,
+              );
+              const knownNames = new Set(
+                groups.flatMap((g) => g.categories.map((c) => c.name)),
+              );
               return (
                 <div
                   key={tx.id}
@@ -228,10 +257,17 @@ export default function TransactionList({
                     aria-label="カテゴリ"
                     className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 sm:col-span-3"
                   >
-                    {categories.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
+                    {!knownNames.has(editCategory) && editCategory ? (
+                      <option value={editCategory}>{editCategory}（未登録）</option>
+                    ) : null}
+                    {groups.map((group) => (
+                      <optgroup key={group.id} label={group.name}>
+                        {group.categories.map((cat) => (
+                          <option key={cat.id} value={cat.name}>
+                            {cat.name}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                   <input
