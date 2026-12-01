@@ -14,11 +14,15 @@ import {
 import {
   MAX_DAY_OF_MONTH,
   MAX_FINANCE_AMOUNT,
+  MAX_MONTH_OF_YEAR,
   MAX_NOTE_LENGTH,
   MAX_RECURRING_TITLE_LENGTH,
   MIN_DAY_OF_MONTH,
+  MIN_MONTH_OF_YEAR,
   MIN_TRANSACTION_AMOUNT,
+  isValidRecurringFrequency,
   isValidTransactionType,
+  type RecurringFrequency,
   type TransactionType,
 } from '@/lib/finance-constants';
 import {
@@ -79,6 +83,8 @@ export interface CreateRecurringExpenseInput {
   title: string;
   amount: number;
   category: string;
+  frequency?: RecurringFrequency;
+  monthOfYear?: number | null;
   dayOfMonth: number;
   isActive?: boolean;
 }
@@ -87,6 +93,8 @@ export interface UpdateRecurringExpenseInput {
   title: string;
   amount: number;
   category: string;
+  frequency?: RecurringFrequency;
+  monthOfYear?: number | null;
   dayOfMonth: number;
   isActive?: boolean;
 }
@@ -171,6 +179,38 @@ function validateDayOfMonth(dayOfMonth: number): number {
   }
   return dayOfMonth;
 }
+
+function validateRecurringSchedule(
+  rawFrequency: string | undefined,
+  rawMonthOfYear: number | null | undefined,
+): { frequency: RecurringFrequency; monthOfYear: number | null } {
+  const frequency = rawFrequency ?? 'monthly';
+  if (!isValidRecurringFrequency(frequency)) {
+    throw new Error('頻度が不正です（毎月または毎年を指定してください）');
+  }
+
+  if (frequency === 'monthly') {
+    return { frequency, monthOfYear: null };
+  }
+
+  if (
+    typeof rawMonthOfYear !== 'number' ||
+    !Number.isInteger(rawMonthOfYear) ||
+    rawMonthOfYear < MIN_MONTH_OF_YEAR ||
+    rawMonthOfYear > MAX_MONTH_OF_YEAR
+  ) {
+    throw new Error(
+      `年払いの計上月は ${MIN_MONTH_OF_YEAR}〜${MAX_MONTH_OF_YEAR} 月の整数で指定してください`,
+    );
+  }
+
+  return { frequency, monthOfYear: rawMonthOfYear };
+}
+
+export {
+  calculateEffectiveMonthlyTotal,
+  toMonthlyEquivalent,
+} from '@/lib/finance-constants';
 
 export function listTransactionsByMonth(
   month: string,
@@ -368,6 +408,7 @@ export function createRecurringExpense(
   if (!isCategoryRegisteredForType('expense', input.category, db)) {
     throw new Error('固定費のカテゴリが不正です');
   }
+  const { frequency, monthOfYear } = validateRecurringSchedule(input.frequency, input.monthOfYear);
   const dayOfMonth = validateDayOfMonth(input.dayOfMonth);
   const now = new Date().toISOString();
 
@@ -377,6 +418,8 @@ export function createRecurringExpense(
       title,
       amount,
       category: input.category,
+      frequency,
+      monthOfYear,
       dayOfMonth,
       isActive: input.isActive ?? true,
       createdAt: now,
@@ -404,6 +447,10 @@ export function updateRecurringExpense(
   if (!isCategoryRegisteredForType('expense', input.category, db)) {
     throw new Error('固定費のカテゴリが不正です');
   }
+  const nextFrequency = input.frequency ?? existing.frequency;
+  const nextMonthInput =
+    input.monthOfYear !== undefined ? input.monthOfYear : existing.monthOfYear;
+  const { frequency, monthOfYear } = validateRecurringSchedule(nextFrequency, nextMonthInput);
   const dayOfMonth = validateDayOfMonth(input.dayOfMonth);
 
   return db
@@ -412,6 +459,8 @@ export function updateRecurringExpense(
       title,
       amount,
       category: input.category,
+      frequency,
+      monthOfYear,
       dayOfMonth,
       isActive: input.isActive ?? existing.isActive,
       updatedAt: new Date().toISOString(),
@@ -489,6 +538,17 @@ export function ensureRecurringTransactionsForMonth(
     return 0;
   }
 
+  const targetMonthNum = Number.parseInt(targetMonth.slice(5, 7), 10);
+  const eligibleItems = activeItems.filter(
+    (item) =>
+      item.frequency === 'monthly' ||
+      (item.frequency === 'yearly' && item.monthOfYear === targetMonthNum),
+  );
+
+  if (eligibleItems.length === 0) {
+    return 0;
+  }
+
   const alreadyGeneratedRows = db
     .select({ recurringId: recurringGenerations.recurringId })
     .from(recurringGenerations)
@@ -496,7 +556,7 @@ export function ensureRecurringTransactionsForMonth(
     .all();
 
   const generatedIds = new Set(alreadyGeneratedRows.map((row) => row.recurringId));
-  const pendingItems = activeItems.filter((item) => !generatedIds.has(item.id));
+  const pendingItems = eligibleItems.filter((item) => !generatedIds.has(item.id));
   if (pendingItems.length === 0) {
     return 0;
   }

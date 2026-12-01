@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { Plus } from "lucide-react";
 import { createTransactionAction } from "@/app/finance/actions";
+import AmountInput from "@/components/finance/AmountInput";
 import type { CategoryGroupWithCategories } from "@/lib/financeCategories";
 import { MAX_NOTE_LENGTH, type TransactionType } from "@/lib/finance-constants";
 
@@ -118,19 +119,15 @@ export default function QuickTransactionForm({
             <label htmlFor="quick-amount" className="mb-1 block text-xs font-medium text-slate-600">
               金額（円）<span className="text-rose-500">*</span>
             </label>
-            <input
+            <AmountInput
               id="quick-amount"
-              type="number"
-              min={1}
-              step={1}
               required
-              inputMode="numeric"
               value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value);
+              onValueChange={(nextValue) => {
+                setAmount(nextValue);
                 setSavedNotice(false);
               }}
-              placeholder="例: 1200"
+              placeholder="例: 1,200"
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
             />
           </div>

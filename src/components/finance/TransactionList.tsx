@@ -4,6 +4,8 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Pencil, Search, Trash2, X } from "lucide-react";
 import { deleteTransactionAction, updateTransactionAction } from "@/app/finance/actions";
+import AmountInput from "@/components/finance/AmountInput";
+import { parseAmountInput } from "@/lib/amountFormat";
 import type { FinanceTransactionRecord } from "@/lib/finance";
 import type { CategoryGroupWithCategories } from "@/lib/financeCategories";
 import {
@@ -84,8 +86,8 @@ export default function TransactionList({
   };
 
   const handleSaveEdit = (tx: FinanceTransactionRecord) => {
-    const parsedAmount = Number.parseInt(editAmount.trim(), 10);
-    if (!/^\d+$/.test(editAmount.trim()) || Number.isNaN(parsedAmount) || parsedAmount < 1) {
+    const parsedAmount = parseAmountInput(editAmount);
+    if (parsedAmount === null || parsedAmount < 1) {
       setActionError("金額は1円以上の整数で入力してください");
       return;
     }
@@ -279,12 +281,9 @@ export default function TransactionList({
                     aria-label="メモ"
                     className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 sm:col-span-3"
                   />
-                  <input
-                    type="number"
-                    min={1}
-                    step={1}
+                  <AmountInput
                     value={editAmount}
-                    onChange={(e) => setEditAmount(e.target.value)}
+                    onValueChange={setEditAmount}
                     aria-label="金額"
                     className="rounded-md border border-slate-300 bg-white px-2 py-1 text-right text-xs text-slate-900 sm:col-span-2"
                   />

@@ -41,6 +41,10 @@ export const recurringExpenses = sqliteTable('recurring_expenses', {
   title: text('title').notNull(),
   amount: integer('amount').notNull(),
   category: text('category').notNull(),
+  frequency: text('frequency', { enum: ['monthly', 'yearly'] })
+    .notNull()
+    .default('monthly'),
+  monthOfYear: integer('month_of_year'),
   dayOfMonth: integer('day_of_month').notNull(),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
   createdAt: text('created_at').notNull(),

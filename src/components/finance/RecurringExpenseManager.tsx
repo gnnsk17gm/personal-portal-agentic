@@ -8,15 +8,28 @@ import {
   toggleRecurringExpenseAction,
   updateRecurringExpenseAction,
 } from "@/app/finance/actions";
+import AmountInput from "@/components/finance/AmountInput";
+import { parseAmountInput } from "@/lib/amountFormat";
 import type { RecurringExpenseRecord } from "@/lib/finance";
 import type { CategoryGroupWithCategories } from "@/lib/financeCategories";
 import {
   MAX_DAY_OF_MONTH,
+  MAX_MONTH_OF_YEAR,
   MAX_RECURRING_TITLE_LENGTH,
   MIN_DAY_OF_MONTH,
+  MIN_MONTH_OF_YEAR,
+  calculateEffectiveMonthlyTotal,
   formatYen,
   getCategoryStyle,
+  toMonthlyEquivalent,
+  type RecurringFrequency,
 } from "@/lib/finance-constants";
+import { isImeComposing } from "@/lib/imeGuard";
+
+const MONTH_OPTIONS = Array.from(
+  { length: MAX_MONTH_OF_YEAR - MIN_MONTH_OF_YEAR + 1 },
+  (_, idx) => MIN_MONTH_OF_YEAR + idx,
+);
 
 interface RecurringExpenseManagerProps {
   items: RecurringExpenseRecord[];
@@ -40,6 +53,8 @@ export default function RecurringExpenseManager({
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState<string>(defaultExpenseCategory);
+  const [frequency, setFrequency] = useState<RecurringFrequency>("monthly");
+  const [monthOfYear, setMonthOfYear] = useState("1");
   const [dayOfMonth, setDayOfMonth] = useState("1");
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +62,8 @@ export default function RecurringExpenseManager({
   const [editTitle, setEditTitle] = useState("");
   const [editAmount, setEditAmount] = useState("");
   const [editCategory, setEditCategory] = useState<string>(defaultExpenseCategory);
+  const [editFrequency, setEditFrequency] = useState<RecurringFrequency>("monthly");
+  const [editMonthOfYear, setEditMonthOfYear] = useState("1");
   const [editDay, setEditDay] = useState("1");
 
   const [pending, startTransition] = useTransition();
@@ -57,11 +74,12 @@ export default function RecurringExpenseManager({
 
   const activeItems = items.filter((item) => item.isActive);
   const activeCount = activeItems.length;
-  const activeTotal = activeItems.reduce((sum, item) => sum + item.amount, 0);
+  const effectiveMonthlyTotal = calculateEffectiveMonthlyTotal(items);
 
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
       if (event.key === "Escape") {
         setIsOpen(false);
         setEditingId(null);
@@ -86,6 +104,10 @@ export default function RecurringExpenseManager({
     formData.set("title", title);
     formData.set("amount", amount);
     formData.set("category", effectiveCreateCategory);
+    formData.set("frequency", frequency);
+    if (frequency === "yearly") {
+      formData.set("monthOfYear", monthOfYear);
+    }
     formData.set("dayOfMonth", dayOfMonth);
 
     startTransition(async () => {
@@ -99,6 +121,8 @@ export default function RecurringExpenseManager({
       }
       setTitle("");
       setAmount("");
+      setFrequency("monthly");
+      setMonthOfYear("1");
       setDayOfMonth("1");
     });
   };
@@ -108,15 +132,28 @@ export default function RecurringExpenseManager({
     setEditTitle(item.title);
     setEditAmount(String(item.amount));
     setEditCategory(item.category);
+    setEditFrequency(item.frequency);
+    setEditMonthOfYear(String(item.monthOfYear ?? 1));
     setEditDay(String(item.dayOfMonth));
     setError(null);
   };
 
   const handleSaveEdit = (item: RecurringExpenseRecord) => {
-    const parsedAmount = Number.parseInt(editAmount.trim(), 10);
+    const parsedAmount = parseAmountInput(editAmount);
     const parsedDay = Number.parseInt(editDay.trim(), 10);
-    if (!/^\d+$/.test(editAmount.trim()) || Number.isNaN(parsedAmount) || parsedAmount < 1) {
+    const parsedMonth = Number.parseInt(editMonthOfYear.trim(), 10);
+
+    if (parsedAmount === null || parsedAmount < 1) {
       setError("金額は1円以上の整数で入力してください");
+      return;
+    }
+    if (
+      editFrequency === "yearly" &&
+      (Number.isNaN(parsedMonth) ||
+        parsedMonth < MIN_MONTH_OF_YEAR ||
+        parsedMonth > MAX_MONTH_OF_YEAR)
+    ) {
+      setError(`計上月は ${MIN_MONTH_OF_YEAR}〜${MAX_MONTH_OF_YEAR} 月で指定してください`);
       return;
     }
     if (
@@ -135,6 +172,8 @@ export default function RecurringExpenseManager({
         title: editTitle,
         amount: parsedAmount,
         category: editCategory,
+        frequency: editFrequency,
+        monthOfYear: editFrequency === "yearly" ? parsedMonth : null,
         dayOfMonth: parsedDay,
         isActive: item.isActive,
       });
@@ -198,7 +237,7 @@ export default function RecurringExpenseManager({
                   固定費・サブスク管理
                 </h2>
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                  有効合計: <strong className="text-slate-900">{formatYen(activeTotal)} / 月</strong>
+                  実質月額合計 <strong className="text-slate-900">{formatYen(effectiveMonthlyTotal)}</strong>
                 </span>
               </div>
               <button
@@ -220,69 +259,99 @@ export default function RecurringExpenseManager({
               {/* 新規登録フォーム */}
               <form
                 onSubmit={handleCreate}
-                className="mb-5 grid grid-cols-1 gap-2.5 rounded-lg border border-slate-200 bg-slate-50/50 p-3 sm:grid-cols-12"
+                className="mb-5 space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/50 p-3"
               >
-                <input
-                  type="text"
-                  required
-                  maxLength={MAX_RECURRING_TITLE_LENGTH}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="名称（例: 家賃, Netflix）"
-                  aria-label="固定費の名称"
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none sm:col-span-4"
-                />
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  step={1}
-                  inputMode="numeric"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder="金額（円）"
-                  aria-label="固定費の金額"
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none sm:col-span-2"
-                />
-                <select
-                  value={effectiveCreateCategory}
-                  onChange={(e) => setCategory(e.target.value)}
-                  aria-label="固定費のカテゴリ"
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none sm:col-span-3"
-                >
-                  {nonEmptyGroups.map((group) => (
-                    <optgroup key={group.id} label={group.name}>
-                      {group.categories.map((cat) => (
-                        <option key={cat.id} value={cat.name}>
-                          {cat.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-                <div className="flex items-center gap-1 sm:col-span-2">
-                  <span className="shrink-0 text-xs text-slate-500">毎月</span>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
                   <input
-                    type="number"
+                    type="text"
                     required
-                    min={MIN_DAY_OF_MONTH}
-                    max={MAX_DAY_OF_MONTH}
-                    step={1}
-                    value={dayOfMonth}
-                    onChange={(e) => setDayOfMonth(e.target.value)}
-                    aria-label="毎月の計上日"
-                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-center text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+                    maxLength={MAX_RECURRING_TITLE_LENGTH}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="名称（例: 家賃, Netflix, 年会費）"
+                    aria-label="固定費の名称"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none sm:col-span-5"
                   />
-                  <span className="shrink-0 text-xs text-slate-500">日</span>
+                  <AmountInput
+                    required
+                    value={amount}
+                    onValueChange={setAmount}
+                    placeholder="金額（円）"
+                    aria-label="固定費の金額"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none sm:col-span-3"
+                  />
+                  <select
+                    value={effectiveCreateCategory}
+                    onChange={(e) => setCategory(e.target.value)}
+                    aria-label="固定費のカテゴリ"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none sm:col-span-4"
+                  >
+                    {nonEmptyGroups.map((group) => (
+                      <optgroup key={group.id} label={group.name}>
+                        {group.categories.map((cat) => (
+                          <option key={cat.id} value={cat.name}>
+                            {cat.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
                 </div>
-                <button
-                  type="submit"
-                  disabled={pending}
-                  className="inline-flex items-center justify-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50 sm:col-span-1"
-                >
-                  <Plus size={15} aria-hidden="true" />
-                  <span className="sm:hidden">追加</span>
-                </button>
+
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={frequency}
+                      onChange={(e) => setFrequency(e.target.value as RecurringFrequency)}
+                      aria-label="固定費の頻度"
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+                    >
+                      <option value="monthly">毎月</option>
+                      <option value="yearly">毎年</option>
+                    </select>
+
+                    {frequency === "yearly" ? (
+                      <div className="flex items-center gap-1">
+                        <select
+                          value={monthOfYear}
+                          onChange={(e) => setMonthOfYear(e.target.value)}
+                          aria-label="毎年の計上月"
+                          className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+                        >
+                          {MONTH_OPTIONS.map((m) => (
+                            <option key={m} value={m}>
+                              {m}月
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : null}
+
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        required
+                        min={MIN_DAY_OF_MONTH}
+                        max={MAX_DAY_OF_MONTH}
+                        step={1}
+                        value={dayOfMonth}
+                        onChange={(e) => setDayOfMonth(e.target.value)}
+                        aria-label={frequency === "yearly" ? "毎年の計上日" : "毎月の計上日"}
+                        className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-center text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+                      />
+                      <span className="shrink-0 text-xs text-slate-500">日</span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={pending}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg bg-slate-900 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    <Plus size={15} aria-hidden="true" />
+                    <span>追加</span>
+                  </button>
+                </div>
               </form>
 
               {error ? (
@@ -305,83 +374,117 @@ export default function RecurringExpenseManager({
                       return (
                         <div
                           key={item.id}
-                          className="grid grid-cols-1 gap-2 bg-slate-50/80 px-2 py-3 sm:grid-cols-12 sm:items-center"
+                          className="space-y-2 bg-slate-50/80 px-2 py-3"
                         >
-                          <input
-                            type="text"
-                            maxLength={MAX_RECURRING_TITLE_LENGTH}
-                            value={editTitle}
-                            onChange={(e) => setEditTitle(e.target.value)}
-                            aria-label="名称"
-                            className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 sm:col-span-3"
-                          />
-                          <select
-                            value={editCategory}
-                            onChange={(e) => setEditCategory(e.target.value)}
-                            aria-label="カテゴリ"
-                            className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 sm:col-span-3"
-                          >
-                            {!allExpenseNames.includes(editCategory) && editCategory ? (
-                              <option value={editCategory}>{editCategory}（未登録）</option>
-                            ) : null}
-                            {nonEmptyGroups.map((group) => (
-                              <optgroup key={group.id} label={group.name}>
-                                {group.categories.map((cat) => (
-                                  <option key={cat.id} value={cat.name}>
-                                    {cat.name}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            ))}
-                          </select>
-                          <input
-                            type="number"
-                            min={1}
-                            step={1}
-                            value={editAmount}
-                            onChange={(e) => setEditAmount(e.target.value)}
-                            aria-label="金額"
-                            className="rounded-md border border-slate-300 bg-white px-2 py-1 text-right text-xs text-slate-900 sm:col-span-2"
-                          />
-                          <div className="flex items-center gap-1 sm:col-span-2">
-                            <span className="text-xs text-slate-500">毎月</span>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center">
                             <input
-                              type="number"
-                              min={MIN_DAY_OF_MONTH}
-                              max={MAX_DAY_OF_MONTH}
-                              step={1}
-                              value={editDay}
-                              onChange={(e) => setEditDay(e.target.value)}
-                              aria-label="計上日"
-                              className="w-14 rounded-md border border-slate-300 bg-white px-1.5 py-1 text-center text-xs text-slate-900"
+                              type="text"
+                              maxLength={MAX_RECURRING_TITLE_LENGTH}
+                              value={editTitle}
+                              onChange={(e) => setEditTitle(e.target.value)}
+                              aria-label="名称"
+                              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 sm:col-span-5"
                             />
-                            <span className="text-xs text-slate-500">日</span>
+                            <select
+                              value={editCategory}
+                              onChange={(e) => setEditCategory(e.target.value)}
+                              aria-label="カテゴリ"
+                              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 sm:col-span-4"
+                            >
+                              {!allExpenseNames.includes(editCategory) && editCategory ? (
+                                <option value={editCategory}>{editCategory}（未登録）</option>
+                              ) : null}
+                              {nonEmptyGroups.map((group) => (
+                                <optgroup key={group.id} label={group.name}>
+                                  {group.categories.map((cat) => (
+                                    <option key={cat.id} value={cat.name}>
+                                      {cat.name}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              ))}
+                            </select>
+                            <AmountInput
+                              value={editAmount}
+                              onValueChange={setEditAmount}
+                              aria-label="金額"
+                              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-right text-xs text-slate-900 sm:col-span-3"
+                            />
                           </div>
-                          <div className="flex items-center justify-end gap-1 sm:col-span-2">
-                            <button
-                              type="button"
-                              disabled={pending}
-                              onClick={() => handleSaveEdit(item)}
-                              aria-label="保存"
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
-                            >
-                              <Check size={14} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingId(null);
-                                setError(null);
-                              }}
-                              aria-label="キャンセル"
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                            >
-                              <X size={14} />
-                            </button>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <select
+                                value={editFrequency}
+                                onChange={(e) =>
+                                  setEditFrequency(e.target.value as RecurringFrequency)
+                                }
+                                aria-label="頻度"
+                                className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+                              >
+                                <option value="monthly">毎月</option>
+                                <option value="yearly">毎年</option>
+                              </select>
+
+                              {editFrequency === "yearly" ? (
+                                <select
+                                  value={editMonthOfYear}
+                                  onChange={(e) => setEditMonthOfYear(e.target.value)}
+                                  aria-label="計上月"
+                                  className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+                                >
+                                  {MONTH_OPTIONS.map((m) => (
+                                    <option key={m} value={m}>
+                                      {m}月
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : null}
+
+                              <input
+                                type="number"
+                                min={MIN_DAY_OF_MONTH}
+                                max={MAX_DAY_OF_MONTH}
+                                step={1}
+                                value={editDay}
+                                onChange={(e) => setEditDay(e.target.value)}
+                                aria-label="計上日"
+                                className="w-14 rounded-md border border-slate-300 bg-white px-1.5 py-1 text-center text-xs text-slate-900"
+                              />
+                              <span className="text-xs text-slate-500">日</span>
+                            </div>
+
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                type="button"
+                                disabled={pending}
+                                onClick={() => handleSaveEdit(item)}
+                                aria-label="保存"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
+                              >
+                                <Check size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingId(null);
+                                  setError(null);
+                                }}
+                                aria-label="キャンセル"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
                           </div>
                         </div>
                       );
                     }
+
+                    const scheduleLabel =
+                      item.frequency === "yearly" && item.monthOfYear !== null
+                        ? `毎年 ${item.monthOfYear}月 ${item.dayOfMonth}日`
+                        : `毎月 ${item.dayOfMonth}日`;
 
                     return (
                       <div
@@ -397,13 +500,20 @@ export default function RecurringExpenseManager({
                           >
                             {item.category}
                           </span>
-                          <span className="text-xs text-slate-500">毎月 {item.dayOfMonth} 日</span>
+                          <span className="text-xs text-slate-500">{scheduleLabel}</span>
                         </div>
 
                         <div className="flex items-center gap-3">
-                          <span className="font-semibold tabular-nums text-slate-900">
-                            {formatYen(item.amount)}
-                          </span>
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="font-semibold tabular-nums text-slate-900">
+                              {formatYen(item.amount)}
+                            </span>
+                            {item.frequency === "yearly" ? (
+                              <span className="text-xs tabular-nums text-slate-500">
+                                （月換算 {formatYen(toMonthlyEquivalent(item.amount))}）
+                              </span>
+                            ) : null}
+                          </div>
 
                           <button
                             type="button"

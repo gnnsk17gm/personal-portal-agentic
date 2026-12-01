@@ -25,7 +25,12 @@ import {
   updateCategoryGroup,
   updateFinanceCategory,
 } from '@/lib/financeCategories';
-import { isValidTransactionType, type TransactionType } from '@/lib/finance-constants';
+import {
+  isValidRecurringFrequency,
+  isValidTransactionType,
+  type RecurringFrequency,
+  type TransactionType,
+} from '@/lib/finance-constants';
 
 export interface FinanceActionResult {
   ok: boolean;
@@ -150,14 +155,23 @@ export async function createRecurringExpenseAction(
 ): Promise<FinanceFormState> {
   const rawTitle = formData.get('title');
   const rawCategory = formData.get('category');
+  const rawFrequency = formData.get('frequency');
   const amount = parseStrictInt(formData.get('amount'));
   const dayOfMonth = parseStrictInt(formData.get('dayOfMonth'));
+  const frequency: RecurringFrequency =
+    typeof rawFrequency === 'string' && isValidRecurringFrequency(rawFrequency)
+      ? rawFrequency
+      : 'monthly';
+  const monthOfYear =
+    frequency === 'yearly' ? parseStrictInt(formData.get('monthOfYear')) : null;
 
   try {
     createRecurringExpense({
       title: typeof rawTitle === 'string' ? rawTitle : '',
       amount,
       category: typeof rawCategory === 'string' ? rawCategory : '',
+      frequency,
+      monthOfYear,
       dayOfMonth,
     });
   } catch (e) {
@@ -178,6 +192,8 @@ export async function updateRecurringExpenseAction(
     title: string;
     amount: number;
     category: string;
+    frequency?: RecurringFrequency;
+    monthOfYear?: number | null;
     dayOfMonth: number;
     isActive?: boolean;
   },

@@ -3,6 +3,7 @@ import { createTestDb, type AppDb } from '@/db';
 import {
   bulkCreateTransactions,
   calculateCategoryBreakdown,
+  calculateEffectiveMonthlyTotal,
   calculateMonthlySummary,
   classifyAmexImportRows,
   createRecurringExpense,
@@ -15,6 +16,7 @@ import {
   listRecurringExpenses,
   listTransactionsByMonth,
   shiftMonth,
+  toMonthlyEquivalent,
   toggleRecurringExpenseActive,
   updateRecurringExpense,
   updateTransaction,
@@ -332,6 +334,164 @@ describe('finance domain logic', () => {
 
       // マスタ一覧には家賃（有効）と音楽サブスク（停止）のみ残る
       expect(listRecurringExpenses(db)).toHaveLength(2);
+    });
+
+    it('年払い固定費は monthOfYear と一致する月のみ自動計上され、不一致の月には計上されない', () => {
+      const monthly = createRecurringExpense(
+        {
+          title: 'インターネット',
+          amount: 5000,
+          category: '住居・光熱通信',
+          frequency: 'monthly',
+          dayOfMonth: 10,
+        },
+        db,
+      );
+      const yearly = createRecurringExpense(
+        {
+          title: 'プライム年会費',
+          amount: 12000,
+          category: '趣味・娯楽',
+          frequency: 'yearly',
+          monthOfYear: 12,
+          dayOfMonth: 15,
+        },
+        db,
+      );
+
+      expect(monthly.frequency).toBe('monthly');
+      expect(monthly.monthOfYear).toBeNull();
+      expect(yearly.frequency).toBe('yearly');
+      expect(yearly.monthOfYear).toBe(12);
+
+      // 11月（不一致月）: 月払いのみ計上される
+      expect(
+        ensureRecurringTransactionsForMonth('2026-11', { currentMonth: '2026-11' }, db),
+      ).toBe(1);
+      const novTxs = listTransactionsByMonth('2026-11', db);
+      expect(novTxs).toHaveLength(1);
+      expect(novTxs[0]).toMatchObject({
+        note: 'インターネット',
+        amount: 5000,
+        date: '2026-11-10',
+      });
+
+      // 12月（一致月）: 月払い＋年払いの2件が計上される
+      expect(
+        ensureRecurringTransactionsForMonth('2026-12', { currentMonth: '2026-12' }, db),
+      ).toBe(2);
+      const decTxs = listTransactionsByMonth('2026-12', db);
+      expect(decTxs).toHaveLength(2);
+      const yearlyTx = decTxs.find((t) => t.note === 'プライム年会費');
+      expect(yearlyTx).toMatchObject({
+        amount: 12000,
+        category: '趣味・娯楽',
+        date: '2026-12-15',
+        recurringId: yearly.id,
+        billingMonth: '2026-12',
+      });
+
+      // 12月に再実行しても二重計上されない
+      expect(
+        ensureRecurringTransactionsForMonth('2026-12', { currentMonth: '2026-12' }, db),
+      ).toBe(0);
+    });
+
+    it('年払い固定費のバリデーション（計上月必須・1〜12範囲）および頻度変更が正しく機能する', () => {
+      // yearly で monthOfYear 未指定・範囲外はエラー
+      expect(() =>
+        createRecurringExpense(
+          {
+            title: '年会費',
+            amount: 10000,
+            category: 'その他',
+            frequency: 'yearly',
+            dayOfMonth: 1,
+          },
+          db,
+        ),
+      ).toThrow();
+      expect(() =>
+        createRecurringExpense(
+          {
+            title: '年会費',
+            amount: 10000,
+            category: 'その他',
+            frequency: 'yearly',
+            monthOfYear: 13,
+            dayOfMonth: 1,
+          },
+          db,
+        ),
+      ).toThrow();
+
+      // monthly に monthOfYear を渡しても null に正規化される
+      const created = createRecurringExpense(
+        {
+          title: 'サブスク',
+          amount: 1000,
+          category: '趣味・娯楽',
+          frequency: 'monthly',
+          monthOfYear: 4,
+          dayOfMonth: 5,
+        },
+        db,
+      );
+      expect(created.monthOfYear).toBeNull();
+
+      // monthly -> yearly -> monthly への更新
+      const toYearly = updateRecurringExpense(
+        created.id,
+        {
+          title: 'サブスク年額',
+          amount: 10000,
+          category: '趣味・娯楽',
+          frequency: 'yearly',
+          monthOfYear: 4,
+          dayOfMonth: 1,
+        },
+        db,
+      );
+      expect(toYearly).toMatchObject({
+        frequency: 'yearly',
+        monthOfYear: 4,
+        dayOfMonth: 1,
+      });
+
+      const backToMonthly = updateRecurringExpense(
+        created.id,
+        {
+          title: 'サブスク月額',
+          amount: 1000,
+          category: '趣味・娯楽',
+          frequency: 'monthly',
+          monthOfYear: null,
+          dayOfMonth: 5,
+        },
+        db,
+      );
+      expect(backToMonthly).toMatchObject({
+        frequency: 'monthly',
+        monthOfYear: null,
+        dayOfMonth: 5,
+      });
+    });
+
+    it('月払いと年払い（÷12 切り捨て）を合算した実質月額合計を正確に算出する', () => {
+      expect(toMonthlyEquivalent(12000)).toBe(1000);
+      // 10000 / 12 = 833.333... -> 切り捨て 833
+      expect(toMonthlyEquivalent(10000)).toBe(833);
+      // 11999 / 12 = 999.916... -> 四捨五入ではなく切り捨て 999
+      expect(toMonthlyEquivalent(11999)).toBe(999);
+
+      const total = calculateEffectiveMonthlyTotal([
+        { amount: 80000, frequency: 'monthly', isActive: true },
+        { amount: 12000, frequency: 'yearly', isActive: true }, // 1000
+        { amount: 10000, frequency: 'yearly', isActive: true }, // 833
+        { amount: 5000, frequency: 'monthly', isActive: false }, // 停止中は除外
+        { amount: 24000, frequency: 'yearly', isActive: false }, // 停止中は除外
+      ]);
+      expect(total).toBe(81833);
     });
   });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useOptimistic, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -42,6 +42,7 @@ import type {
   CategoryGroupWithCategories,
   FinanceCategoryWithUsage,
 } from "@/lib/financeCategories";
+import { isImeComposing } from "@/lib/imeGuard";
 import {
   CATEGORY_COLOR_LIST,
   DEFAULT_CATEGORY_COLOR_KEY,
@@ -126,6 +127,11 @@ function CategoryEditForm({
   const [editName, setEditName] = useState(category.name);
   const [editGroupId, setEditGroupId] = useState(String(category.groupId));
   const [editColorKey, setEditColorKey] = useState(category.colorKey);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    nameInputRef.current?.focus();
+  }, []);
 
   return (
     <div className="space-y-2.5 rounded-lg border border-slate-300 bg-slate-50/90 p-3">
@@ -135,10 +141,25 @@ function CategoryEditForm({
             カテゴリ名
           </label>
           <input
+            ref={nameInputRef}
             type="text"
             maxLength={MAX_CATEGORY_NAME_LENGTH}
             value={editName}
             onChange={(e) => setEditName(e.target.value)}
+            onKeyDown={(e) => {
+              if (isImeComposing(e)) return;
+              if (e.key === "Enter") {
+                e.preventDefault();
+                onSave(category.id, {
+                  groupId: Number(editGroupId),
+                  name: editName,
+                  colorKey: editColorKey,
+                });
+              } else if (e.key === "Escape") {
+                e.stopPropagation();
+                onCancel();
+              }
+            }}
             aria-label="カテゴリ名"
             className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-500 focus:outline-none"
           />
@@ -468,6 +489,21 @@ function SortableGroupCard({
   const [newCatName, setNewCatName] = useState("");
   const [newCatColor, setNewCatColor] = useState<string>(DEFAULT_CATEGORY_COLOR_KEY);
 
+  const groupNameInputRef = useRef<HTMLInputElement>(null);
+  const newCatInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isEditingGroup) {
+      groupNameInputRef.current?.focus();
+    }
+  }, [isEditingGroup]);
+
+  useEffect(() => {
+    if (isAddingCategory) {
+      newCatInputRef.current?.focus();
+    }
+  }, [isAddingCategory]);
+
   const categorySensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -534,15 +570,18 @@ function SortableGroupCard({
           {isEditingGroup ? (
             <div className="flex flex-1 items-center gap-1.5">
               <input
+                ref={groupNameInputRef}
                 type="text"
                 maxLength={MAX_CATEGORY_GROUP_NAME_LENGTH}
                 value={groupNameDraft}
                 onChange={(e) => setGroupNameDraft(e.target.value)}
                 onKeyDown={(e) => {
+                  if (isImeComposing(e)) return;
                   if (e.key === "Enter") {
                     e.preventDefault();
                     handleGroupRenameSubmit();
                   } else if (e.key === "Escape") {
+                    e.stopPropagation();
                     setIsEditingGroup(false);
                     setGroupNameDraft(group.name);
                   }
@@ -663,11 +702,20 @@ function SortableGroupCard({
                 新しいカテゴリ名
               </label>
               <input
+                ref={newCatInputRef}
                 type="text"
                 required
                 maxLength={MAX_CATEGORY_NAME_LENGTH}
                 value={newCatName}
                 onChange={(e) => setNewCatName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (isImeComposing(e)) return;
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setIsAddingCategory(false);
+                    setNewCatName("");
+                  }
+                }}
                 placeholder="例: カフェ・外食"
                 className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-500 focus:outline-none"
               />
@@ -733,6 +781,7 @@ export default function CategoryManageModal({
   );
 
   const [newGroupName, setNewGroupName] = useState("");
+  const newGroupInputRef = useRef<HTMLInputElement>(null);
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null);
   const [deletingCategoryId, setDeletingCategoryId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -741,6 +790,7 @@ export default function CategoryManageModal({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
       if (event.key === "Escape") {
         setIsOpen(false);
         setEditingCategoryId(null);
@@ -782,6 +832,7 @@ export default function CategoryManageModal({
     const name = newGroupName.trim();
     if (!name) {
       setError("グループ名を入力してください");
+      newGroupInputRef.current?.focus();
       return;
     }
 
@@ -981,6 +1032,7 @@ export default function CategoryManageModal({
 
               <form onSubmit={handleCreateGroup} className="flex flex-1 items-center justify-end gap-2">
                 <input
+                  ref={newGroupInputRef}
                   type="text"
                   maxLength={MAX_CATEGORY_GROUP_NAME_LENGTH}
                   value={newGroupName}

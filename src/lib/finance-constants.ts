@@ -1,6 +1,9 @@
 export const TRANSACTION_TYPES = ['expense', 'income'] as const;
 export type TransactionType = (typeof TRANSACTION_TYPES)[number];
 
+export const RECURRING_FREQUENCIES = ['monthly', 'yearly'] as const;
+export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
+
 export const EXPENSE_CATEGORIES = [
   '食費',
   '日用品',
@@ -32,6 +35,8 @@ export const MIN_TRANSACTION_AMOUNT = 1;
 export const MAX_FINANCE_AMOUNT = 100_000_000;
 export const MIN_DAY_OF_MONTH = 1;
 export const MAX_DAY_OF_MONTH = 28;
+export const MIN_MONTH_OF_YEAR = 1;
+export const MAX_MONTH_OF_YEAR = 12;
 
 export interface CategoryStyle {
   badgeClass: string;
@@ -234,6 +239,10 @@ export function isValidTransactionType(value: string): value is TransactionType 
   return (TRANSACTION_TYPES as readonly string[]).includes(value);
 }
 
+export function isValidRecurringFrequency(value: string): value is RecurringFrequency {
+  return (RECURRING_FREQUENCIES as readonly string[]).includes(value);
+}
+
 export function isValidCategoryColorKey(value: string): value is CategoryColorKey {
   return (CATEGORY_COLOR_KEYS as readonly string[]).includes(value);
 }
@@ -273,4 +282,28 @@ export function formatSignedYen(amount: number): string {
   const truncated = Math.trunc(amount);
   if (truncated > 0) return `+¥${truncated.toLocaleString('ja-JP')}`;
   return formatYen(truncated);
+}
+
+/** 年払い金額の月換算額（端数切り捨て）。 */
+export function toMonthlyEquivalent(yearlyAmount: number): number {
+  return Math.floor(yearlyAmount / 12);
+}
+
+export interface RecurringTotalTarget {
+  amount: number;
+  frequency: RecurringFrequency;
+  isActive: boolean;
+}
+
+/**
+ * 有効な固定費の実質月額合計を算出する。
+ * 月払いはそのまま加算し、年払いは 12 で割って切り捨て（Math.floor）した値を加算する。
+ */
+export function calculateEffectiveMonthlyTotal(items: readonly RecurringTotalTarget[]): number {
+  let total = 0;
+  for (const item of items) {
+    if (!item.isActive) continue;
+    total += item.frequency === 'yearly' ? toMonthlyEquivalent(item.amount) : item.amount;
+  }
+  return total;
 }

@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import { Pencil, Check, X, TrendingDown, TrendingUp, Scale, PiggyBank } from "lucide-react";
 import { upsertMonthlyBudgetAction } from "@/app/finance/actions";
+import AmountInput from "@/components/finance/AmountInput";
+import { parseAmountInput } from "@/lib/amountFormat";
 import type { MonthlySummary } from "@/lib/finance";
 import { formatSignedYen, formatYen } from "@/lib/finance-constants";
 
@@ -26,8 +28,8 @@ export default function FinanceSummaryCards({ summary }: FinanceSummaryCardsProp
 
   const handleSaveBudget = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = Number.parseInt(budgetInput.trim(), 10);
-    if (!/^\d+$/.test(budgetInput.trim()) || Number.isNaN(parsed) || parsed < 0) {
+    const parsed = parseAmountInput(budgetInput);
+    if (parsed === null || parsed < 0) {
       setError("0円以上の整数で入力してください");
       return;
     }
@@ -140,14 +142,10 @@ export default function FinanceSummaryCards({ summary }: FinanceSummaryCardsProp
         {editingBudget ? (
           <form onSubmit={handleSaveBudget} className="mt-2 space-y-2">
             <div className="flex items-center gap-1.5">
-              <input
-                type="number"
-                min={0}
-                step={1}
-                inputMode="numeric"
+              <AmountInput
                 value={budgetInput}
-                onChange={(e) => setBudgetInput(e.target.value)}
-                placeholder="例: 150000"
+                onValueChange={setBudgetInput}
+                placeholder="例: 150,000"
                 aria-label="月間総予算（円）"
                 className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
                 autoFocus
