@@ -22,6 +22,7 @@ import {
   updateTransaction,
   upsertMonthlyBudget,
 } from '@/lib/finance';
+import { createCategoryRule } from '@/lib/categoryRules';
 import { createPaymentCard } from '@/lib/paymentCards';
 
 describe('finance domain logic', () => {
@@ -503,7 +504,7 @@ describe('finance domain logic', () => {
     });
   });
 
-  describe('AMEX CSV インポート（重複判定・履歴学習・一括登録）', () => {
+  describe('カード CSV インポート（重複判定・振り分けルール・一括登録）', () => {
     it('同一日・同額・同店名の重複をカウントベースで判定し、2回目以降は新規扱いする', () => {
       // DB に 1 件だけ登録済み
       createTransaction(
@@ -532,34 +533,38 @@ describe('finance domain logic', () => {
       expect(classified[2]).toMatchObject({ status: 'negative', selected: false });
     });
 
-    it('過去に登録した同一加盟店名の最直近カテゴリを優先的に自動選択する', () => {
-      // 古い履歴は日用品、新しい履歴は趣味・娯楽
-      createTransaction(
-        { type: 'expense', amount: 1200, category: '日用品', date: '2026-10-01', note: 'Amazon.co.jp' },
-        db,
-      );
-      createTransaction(
-        { type: 'expense', amount: 2500, category: '趣味・娯楽', date: '2026-11-05', note: 'Amazon.co.jp' },
-        db,
-      );
+    it('category_rules の最長部分一致で初期カテゴリを割り当て、一致なしは「その他」にする', () => {
+      createCategoryRule({ keyword: 'モスバーガー', category: '食費' }, db);
+      createCategoryRule({ keyword: 'Amazon', category: '日用品' }, db);
+      createCategoryRule({ keyword: 'Amazon Prime', category: '趣味・娯楽' }, db);
 
       const classified = classifyAmexImportRows(
         [
-          { rowIndex: 1, date: '2026-11-21', note: 'Ａｍａｚｏｎ．ｃｏ．ｊｐ', amount: 1980 },
-          { rowIndex: 2, date: '2026-11-22', note: 'ローソン 新宿店', amount: 320 },
+          { rowIndex: 1, date: '2026-11-21', note: 'モスバーガー　練馬店', amount: 850 },
+          { rowIndex: 2, date: '2026-11-22', note: 'ＡＭＡＺＯＮ　ＰＲＩＭＥ', amount: 600 },
+          { rowIndex: 3, date: '2026-11-23', note: 'Amazon.co.jp', amount: 1980 },
+          { rowIndex: 4, date: '2026-11-24', note: 'ローソン 新宿店', amount: 320 },
         ],
         db,
       );
 
       expect(classified[0]).toMatchObject({
-        category: '趣味・娯楽',
-        categorySource: 'history',
+        category: '食費',
         status: 'new',
         selected: true,
       });
       expect(classified[1]).toMatchObject({
-        category: '食費',
-        categorySource: 'keyword',
+        category: '趣味・娯楽',
+        status: 'new',
+        selected: true,
+      });
+      expect(classified[2]).toMatchObject({
+        category: '日用品',
+        status: 'new',
+        selected: true,
+      });
+      expect(classified[3]).toMatchObject({
+        category: 'その他',
         status: 'new',
         selected: true,
       });

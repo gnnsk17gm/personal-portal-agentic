@@ -1,6 +1,7 @@
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import { getDb, type AppDb } from '@/db';
 import {
+  categoryRules,
   financeCategories,
   financeCategoryGroups,
   financeTransactions,
@@ -199,6 +200,7 @@ export function listCategoryGroupsWithCategories(
   }
 
   const recurringCountMap = new Map<string, number>();
+  const ruleCountMap = new Map<string, number>();
   if (type === 'expense') {
     const recCountRows = db
       .select({
@@ -212,17 +214,31 @@ export function listCategoryGroupsWithCategories(
     for (const row of recCountRows) {
       recurringCountMap.set(row.category, Number(row.count));
     }
+
+    const ruleCountRows = db
+      .select({
+        category: categoryRules.category,
+        count: sql<number>`count(*)`,
+      })
+      .from(categoryRules)
+      .groupBy(categoryRules.category)
+      .all();
+
+    for (const row of ruleCountRows) {
+      ruleCountMap.set(row.category, Number(row.count));
+    }
   }
 
   const categoriesByGroup = new Map<number, FinanceCategoryWithUsage[]>();
   for (const cat of categories) {
     const transactionCount = txCountMap.get(cat.name) ?? 0;
     const recurringCount = recurringCountMap.get(cat.name) ?? 0;
+    const ruleCount = ruleCountMap.get(cat.name) ?? 0;
     const item: FinanceCategoryWithUsage = {
       ...cat,
       transactionCount,
       recurringCount,
-      usageCount: transactionCount + recurringCount,
+      usageCount: transactionCount + recurringCount + ruleCount,
     };
     const list = categoriesByGroup.get(cat.groupId) ?? [];
     list.push(item);
@@ -602,9 +618,15 @@ export function updateFinanceCategory(
         .run();
 
       if (existing.type === 'expense') {
+        const now = new Date().toISOString();
         tx.update(recurringExpenses)
-          .set({ category: nextName, updatedAt: new Date().toISOString() })
+          .set({ category: nextName, updatedAt: now })
           .where(eq(recurringExpenses.category, existing.name))
+          .run();
+
+        tx.update(categoryRules)
+          .set({ category: nextName, updatedAt: now })
+          .where(eq(categoryRules.category, existing.name))
           .run();
       }
     }
@@ -642,6 +664,7 @@ export function deleteFinanceCategory(
   const txCount = Number(txCountRow?.count ?? 0);
 
   let recCount = 0;
+  let ruleCount = 0;
   if (existing.type === 'expense') {
     const recCountRow = db
       .select({ count: sql<number>`count(*)` })
@@ -649,9 +672,16 @@ export function deleteFinanceCategory(
       .where(eq(recurringExpenses.category, existing.name))
       .get();
     recCount = Number(recCountRow?.count ?? 0);
+
+    const ruleCountRow = db
+      .select({ count: sql<number>`count(*)` })
+      .from(categoryRules)
+      .where(eq(categoryRules.category, existing.name))
+      .get();
+    ruleCount = Number(ruleCountRow?.count ?? 0);
   }
 
-  const totalUsage = txCount + recCount;
+  const totalUsage = txCount + recCount + ruleCount;
 
   if (totalUsage === 0) {
     const deleted = db
@@ -693,9 +723,15 @@ export function deleteFinanceCategory(
       .run();
 
     if (existing.type === 'expense') {
+      const now = new Date().toISOString();
       tx.update(recurringExpenses)
-        .set({ category: targetCategory.name, updatedAt: new Date().toISOString() })
+        .set({ category: targetCategory.name, updatedAt: now })
         .where(eq(recurringExpenses.category, existing.name))
+        .run();
+
+      tx.update(categoryRules)
+        .set({ category: targetCategory.name, updatedAt: now })
+        .where(eq(categoryRules.category, existing.name))
         .run();
     }
 

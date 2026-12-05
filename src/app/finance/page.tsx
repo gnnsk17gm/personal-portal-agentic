@@ -1,12 +1,9 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Calendar } from "lucide-react";
-import CardCsvImportModal from "@/components/finance/CardCsvImportModal";
 import CategoryBreakdown from "@/components/finance/CategoryBreakdown";
-import CategoryManageModal from "@/components/finance/CategoryManageModal";
 import FinanceSummaryCards from "@/components/finance/FinanceSummaryCards";
-import PaymentCardManageModal from "@/components/finance/PaymentCardManageModal";
+import MasterManageMenu from "@/components/finance/MasterManageMenu";
 import QuickTransactionForm from "@/components/finance/QuickTransactionForm";
-import RecurringExpenseManager from "@/components/finance/RecurringExpenseManager";
 import TransactionList from "@/components/finance/TransactionList";
 import {
   ensureRecurringTransactionsForMonth,
@@ -91,28 +88,14 @@ export default async function FinancePage({
             </Link>
           </nav>
 
-          {/* 固定費・サブスク管理モーダルボタン */}
-          <RecurringExpenseManager
-            items={overview.recurringList}
-            expenseGroups={overview.categoryCatalog.expenseGroups}
-            expenseColorMap={overview.categoryCatalog.expenseColorMap}
-            paymentCards={overview.paymentCards}
-          />
-
-          {/* カード利用明細 CSV インポートボタン */}
-          <CardCsvImportModal
-            currentMonth={month}
-            expenseGroups={overview.categoryCatalog.expenseGroups}
-            paymentCards={overview.paymentCards}
-          />
-
-          {/* 所持カードマスタ管理モーダルボタン */}
-          <PaymentCardManageModal cards={overview.paymentCards} />
-
-          {/* カテゴリグループ・カテゴリ管理モーダルボタン */}
-          <CategoryManageModal
+          {/* マスタ管理ドロップダウンメニュー（固定費・カード・カテゴリ・振り分けルール） */}
+          <MasterManageMenu
+            recurringList={overview.recurringList}
             expenseGroups={overview.categoryCatalog.expenseGroups}
             incomeGroups={overview.categoryCatalog.incomeGroups}
+            expenseColorMap={overview.categoryCatalog.expenseColorMap}
+            paymentCards={overview.paymentCards}
+            categoryRules={overview.categoryRules}
           />
         </div>
       </div>
@@ -120,9 +103,10 @@ export default async function FinancePage({
       {/* 月次サマリー & 予算管理 */}
       <FinanceSummaryCards summary={overview.summary} />
 
-      {/* クイック収支入力 & カテゴリ別内訳 */}
+      {/* 収支入力 & カテゴリ別内訳 */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <QuickTransactionForm
+          currentMonth={month}
           todayDate={todayDate}
           yesterdayDate={yesterdayDate}
           expenseGroups={overview.categoryCatalog.expenseGroups}

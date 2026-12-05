@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Check, CreditCard, Pencil, Plus, Repeat, Trash2, X } from "lucide-react";
 import {
   createRecurringExpenseAction,
@@ -40,6 +40,9 @@ interface RecurringExpenseManagerProps {
   expenseGroups: CategoryGroupWithCategories[];
   expenseColorMap: Record<string, string>;
   paymentCards: PaymentCardRecord[];
+  open?: boolean;
+  onClose?: () => void;
+  hideTrigger?: boolean;
 }
 
 export default function RecurringExpenseManager({
@@ -47,6 +50,9 @@ export default function RecurringExpenseManager({
   expenseGroups,
   expenseColorMap,
   paymentCards,
+  open,
+  onClose,
+  hideTrigger = false,
 }: RecurringExpenseManagerProps) {
   const nonEmptyGroups = expenseGroups.filter((g) => g.categories.length > 0);
   const allExpenseNames = nonEmptyGroups.flatMap((g) => g.categories.map((c) => c.name));
@@ -54,7 +60,9 @@ export default function RecurringExpenseManager({
     ? "住居・光熱通信"
     : (allExpenseNames[0] ?? "");
 
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = open !== undefined;
+  const isOpen = isControlled ? open : internalOpen;
 
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
@@ -67,6 +75,7 @@ export default function RecurringExpenseManager({
   const [error, setError] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<number | null>(null);
+  const editTitleInputRef = useRef<HTMLInputElement>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editAmount, setEditAmount] = useState("");
   const [editCategory, setEditCategory] = useState<string>(defaultExpenseCategory);
@@ -107,19 +116,33 @@ export default function RecurringExpenseManager({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isImeComposing(event)) return;
       if (event.key === "Escape") {
-        setIsOpen(false);
         setEditingId(null);
         setError(null);
+        if (isControlled) {
+          onClose?.();
+        } else {
+          setInternalOpen(false);
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, isControlled, onClose]);
+
+  useEffect(() => {
+    if (editingId !== null) {
+      editTitleInputRef.current?.focus();
+    }
+  }, [editingId]);
 
   const handleClose = () => {
-    setIsOpen(false);
     setEditingId(null);
     setError(null);
+    if (isControlled) {
+      onClose?.();
+    } else {
+      setInternalOpen(false);
+    }
   };
 
   const handleCreate = (e: React.FormEvent) => {
@@ -252,14 +275,16 @@ export default function RecurringExpenseManager({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
-      >
-        <Repeat size={14} className="text-slate-500" aria-hidden="true" />
-        <span>固定費管理（有効{activeCount}件）</span>
-      </button>
+      {!hideTrigger ? (
+        <button
+          type="button"
+          onClick={() => setInternalOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
+        >
+          <Repeat size={14} className="text-slate-500" aria-hidden="true" />
+          <span>固定費管理（有効{activeCount}件）</span>
+        </button>
+      ) : null}
 
       {isOpen ? (
         <div
@@ -466,6 +491,7 @@ export default function RecurringExpenseManager({
                         >
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center">
                             <input
+                              ref={editTitleInputRef}
                               type="text"
                               maxLength={MAX_RECURRING_TITLE_LENGTH}
                               value={editTitle}

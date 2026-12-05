@@ -7,10 +7,10 @@ import {
   recurringGenerations,
 } from '@/db/schema';
 import {
-  inferExpenseCategory,
   normalizeMerchantNote,
   type ParsedAmexRow,
 } from '@/lib/cardCsvParser';
+import { listCategoryRules, matchCategoryRule } from '@/lib/categoryRules';
 import {
   MAX_DAY_OF_MONTH,
   MAX_FINANCE_AMOUNT,
@@ -792,6 +792,7 @@ export function getMonthlyFinanceOverview(month: string, db: AppDb = getDb()) {
   const groupBreakdown = calculateGroupBreakdown(transactions, categoryCatalog.expenseGroups);
   const recurringList = listRecurringExpenses(db);
   const paymentCardList = listPaymentCards(db);
+  const categoryRuleList = listCategoryRules(db);
 
   return {
     month,
@@ -804,6 +805,7 @@ export function getMonthlyFinanceOverview(month: string, db: AppDb = getDb()) {
     categoryCatalog,
     recurringList,
     paymentCards: paymentCardList,
+    categoryRules: categoryRuleList,
   };
 }
 
@@ -826,7 +828,7 @@ export function hasRecurringGenerationRecord(
 }
 
 // ---------------------------------------------------------------------------
-// AMEX CSV インポート用ヘルパー（重複判定・過去履歴学習・一括トランザクション登録）
+// カード利用明細 CSV インポート用ヘルパー（重複判定・ルール振り分け・一括登録）
 // ---------------------------------------------------------------------------
 
 export type CardImportRowStatus = 'new' | 'duplicate' | 'negative';
@@ -838,7 +840,6 @@ export interface ClassifiedCardRow {
   note: string;
   amount: number;
   category: string;
-  categorySource: 'history' | 'keyword' | 'default';
   status: CardImportRowStatus;
   selected: boolean;
 }
@@ -890,47 +891,8 @@ export function findExistingTransactionKeyCounts(
 }
 
 /**
- * 既存の支出明細から、正規化済みメモごとの最直近カテゴリ（date DESC, id DESC）を取得する。
- */
-export function getLatestExpenseCategoriesByNote(
-  normalizedNotes: readonly string[],
-  db: AppDb = getDb(),
-): Map<string, string> {
-  const targetNotes = new Set(normalizedNotes.filter((n) => n.length > 0));
-  const result = new Map<string, string>();
-  if (targetNotes.size === 0) return result;
-
-  const validExpenseSet = new Set(listCategoryNamesByType('expense', db));
-
-  const rows = db
-    .select({
-      note: financeTransactions.note,
-      category: financeTransactions.category,
-    })
-    .from(financeTransactions)
-    .where(eq(financeTransactions.type, 'expense'))
-    .orderBy(desc(financeTransactions.date), desc(financeTransactions.id))
-    .all();
-
-  for (const row of rows) {
-    const normalized = normalizeMerchantNote(row.note);
-    if (!targetNotes.has(normalized) || result.has(normalized)) {
-      continue;
-    }
-    if (validExpenseSet.has(row.category)) {
-      result.set(normalized, row.category);
-    }
-    if (result.size === targetNotes.size) {
-      break;
-    }
-  }
-
-  return result;
-}
-
-/**
- * パース済み AMEX 明細行に対し、DB 照合に基づく重複判定（カウントベース）・マイナス除外判定・
- * カテゴリ推測（過去履歴優先 → キーワード辞書 → その他）を行う。
+ * パース済みカード明細行に対し、DB 照合に基づく重複判定（カウントベース）・マイナス除外判定・
+ * 振り分けルールマスタ（category_rules）による最長部分一致カテゴリ判定を行う。
  */
 export function classifyAmexImportRows(
   rows: readonly Pick<ParsedAmexRow, 'rowIndex' | 'date' | 'note' | 'amount'>[],
@@ -941,15 +903,12 @@ export function classifyAmexImportRows(
     positiveRows.map((r) => r.date),
     db,
   );
-  const historyMap = getLatestExpenseCategoriesByNote(
-    rows.map((r) => normalizeMerchantNote(r.note)),
-    db,
-  );
+  const rules = listCategoryRules(db);
   const validExpenseSet = new Set(listCategoryNamesByType('expense', db));
 
   return rows.map((row) => {
     const normalizedNote = normalizeMerchantNote(row.note);
-    const inferred = inferExpenseCategory(normalizedNote, historyMap, validExpenseSet);
+    const category = matchCategoryRule(normalizedNote, rules, validExpenseSet);
 
     if (row.amount <= 0) {
       return {
@@ -957,8 +916,7 @@ export function classifyAmexImportRows(
         date: row.date,
         note: normalizedNote,
         amount: row.amount,
-        category: inferred.category,
-        categorySource: inferred.source,
+        category,
         status: 'negative',
         selected: false,
       };
@@ -973,8 +931,7 @@ export function classifyAmexImportRows(
         date: row.date,
         note: normalizedNote,
         amount: row.amount,
-        category: inferred.category,
-        categorySource: inferred.source,
+        category,
         status: 'duplicate',
         selected: false,
       };
@@ -985,8 +942,7 @@ export function classifyAmexImportRows(
       date: row.date,
       note: normalizedNote,
       amount: row.amount,
-      category: inferred.category,
-      categorySource: inferred.source,
+      category,
       status: 'new',
       selected: true,
     };

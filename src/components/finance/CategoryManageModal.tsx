@@ -55,6 +55,9 @@ import {
 interface CategoryManageModalProps {
   expenseGroups: CategoryGroupWithCategories[];
   incomeGroups: CategoryGroupWithCategories[];
+  open?: boolean;
+  onClose?: () => void;
+  hideTrigger?: boolean;
 }
 
 function ColorPicker({
@@ -765,9 +768,14 @@ function SortableGroupCard({
 export default function CategoryManageModal({
   expenseGroups,
   incomeGroups,
+  open,
+  onClose,
+  hideTrigger = false,
 }: CategoryManageModalProps) {
   const groupDndId = useId();
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = open !== undefined;
+  const isOpen = isControlled ? open : internalOpen;
   const [activeTab, setActiveTab] = useState<TransactionType>("expense");
 
   // 楽観的並び替え用の状態（トランザクション完了後にサーバー props と自動同期）
@@ -792,15 +800,19 @@ export default function CategoryManageModal({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isImeComposing(event)) return;
       if (event.key === "Escape") {
-        setIsOpen(false);
         setEditingCategoryId(null);
         setDeletingCategoryId(null);
         setError(null);
+        if (isControlled) {
+          onClose?.();
+        } else {
+          setInternalOpen(false);
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, isControlled, onClose]);
 
   const groupSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -813,10 +825,14 @@ export default function CategoryManageModal({
     activeTab === "expense" ? setOptimisticExpenseGroups : setOptimisticIncomeGroups;
 
   const handleClose = () => {
-    setIsOpen(false);
     setEditingCategoryId(null);
     setDeletingCategoryId(null);
     setError(null);
+    if (isControlled) {
+      onClose?.();
+    } else {
+      setInternalOpen(false);
+    }
   };
 
   const handleTabChange = (nextTab: TransactionType) => {
@@ -952,14 +968,16 @@ export default function CategoryManageModal({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
-      >
-        <Tags size={14} className="text-slate-500" aria-hidden="true" />
-        <span>カテゴリ管理</span>
-      </button>
+      {!hideTrigger ? (
+        <button
+          type="button"
+          onClick={() => setInternalOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
+        >
+          <Tags size={14} className="text-slate-500" aria-hidden="true" />
+          <span>カテゴリ管理</span>
+        </button>
+      ) : null}
 
       {isOpen ? (
         <div

@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { Plus } from "lucide-react";
 import { createTransactionAction } from "@/app/finance/actions";
 import AmountInput from "@/components/finance/AmountInput";
+import CardCsvImportModal from "@/components/finance/CardCsvImportModal";
 import type { CategoryGroupWithCategories } from "@/lib/financeCategories";
 import {
   MAX_NOTE_LENGTH,
@@ -15,6 +16,7 @@ import {
 import type { PaymentCardRecord } from "@/lib/paymentCards";
 
 interface QuickTransactionFormProps {
+  currentMonth: string;
   todayDate: string;
   yesterdayDate: string;
   expenseGroups: CategoryGroupWithCategories[];
@@ -23,6 +25,7 @@ interface QuickTransactionFormProps {
 }
 
 export default function QuickTransactionForm({
+  currentMonth,
   todayDate,
   yesterdayDate,
   expenseGroups,
@@ -102,39 +105,48 @@ export default function QuickTransactionForm({
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-slate-900">クイック収支入力</h2>
-        <div
-          className="inline-flex rounded-lg bg-slate-100 p-0.5"
-          role="tablist"
-          aria-label="収支種別"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={type === "expense"}
-            onClick={() => handleTypeChange("expense")}
-            className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-              type === "expense"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold text-slate-900">収支入力</h2>
+        <div className="flex items-center gap-2">
+          {type === "expense" ? (
+            <CardCsvImportModal
+              currentMonth={currentMonth}
+              expenseGroups={expenseGroups}
+              paymentCards={paymentCards}
+            />
+          ) : null}
+          <div
+            className="inline-flex rounded-lg bg-slate-100 p-0.5"
+            role="tablist"
+            aria-label="収支種別"
           >
-            支出
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={type === "income"}
-            onClick={() => handleTypeChange("income")}
-            className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-              type === "income"
-                ? "bg-white text-emerald-700 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            収入
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={type === "expense"}
+              onClick={() => handleTypeChange("expense")}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                type === "expense"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              支出
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={type === "income"}
+              onClick={() => handleTypeChange("income")}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                type === "income"
+                  ? "bg-white text-emerald-700 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              収入
+            </button>
+          </div>
         </div>
       </div>
 

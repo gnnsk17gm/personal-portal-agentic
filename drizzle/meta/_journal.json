@@ -50,6 +50,13 @@
       "when": 1796453412139,
       "tag": "0006_huge_warhawk",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796473363336,
+      "tag": "0007_oval_chameleon",
+      "breakpoints": true
     }
   ]
 }

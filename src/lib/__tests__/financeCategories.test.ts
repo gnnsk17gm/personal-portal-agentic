@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createTestDb, type AppDb } from '@/db';
-import { financeTransactions, recurringExpenses } from '@/db/schema';
+import { categoryRules, financeTransactions, recurringExpenses } from '@/db/schema';
 import {
   calculateGroupBreakdown,
   createCategoryGroup,
@@ -294,6 +294,53 @@ describe('financeCategories domain logic', () => {
 
       // 空になったグループは削除可能
       expect(deleteCategoryGroup(newGroup.id, db)).toBe(true);
+    });
+
+    it('支出カテゴリをリネーム・削除移行したとき category_rules の該当カテゴリも同一トランザクションで追従更新される', () => {
+      ensureDefaultFinanceCategories(db);
+      const now = new Date().toISOString();
+
+      db.insert(categoryRules)
+        .values([
+          {
+            keyword: 'モスバーガー',
+            category: '食費',
+            createdAt: now,
+            updatedAt: now,
+          },
+          {
+            keyword: '居酒屋',
+            category: '交際費',
+            createdAt: now,
+            updatedAt: now,
+          },
+        ])
+        .run();
+
+      const expenseCats = listCategoryGroupsWithCategories('expense', db).flatMap(
+        (g) => g.categories,
+      );
+      const foodCat = expenseCats.find((c) => c.name === '食費')!;
+      const socialCat = expenseCats.find((c) => c.name === '交際費')!;
+
+      // リネームで category_rules が追従更新されること
+      updateFinanceCategory(foodCat.id, { name: '食料・外食' }, db);
+      const afterRename = db.select().from(categoryRules).all();
+      expect(afterRename.find((r) => r.keyword === 'モスバーガー')?.category).toBe('食料・外食');
+      expect(afterRename.find((r) => r.keyword === '居酒屋')?.category).toBe('交際費');
+
+      // 振り分けルールのみで使用中のカテゴリも削除時に移行先指定が必要であり、移行先へ一括更新されること
+      expect(() => deleteFinanceCategory(socialCat.id, undefined, db)).toThrow(/移行先カテゴリ/);
+
+      const deleted = deleteFinanceCategory(
+        socialCat.id,
+        { migrateToCategoryId: foodCat.id },
+        db,
+      );
+      expect(deleted).toBe(true);
+
+      const afterDelete = db.select().from(categoryRules).all();
+      expect(afterDelete.find((r) => r.keyword === '居酒屋')?.category).toBe('食料・外食');
     });
   });
 

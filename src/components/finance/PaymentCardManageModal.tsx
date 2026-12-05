@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, CreditCard, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
   createPaymentCardAction,
@@ -19,6 +19,9 @@ import type { PaymentCardRecord } from "@/lib/paymentCards";
 
 interface PaymentCardManageModalProps {
   cards: PaymentCardRecord[];
+  open?: boolean;
+  onClose?: () => void;
+  hideTrigger?: boolean;
 }
 
 const ISSUER_BADGE_CLASS: Record<CardIssuer, string> = {
@@ -27,14 +30,22 @@ const ISSUER_BADGE_CLASS: Record<CardIssuer, string> = {
   other: "bg-slate-100 text-slate-700 ring-1 ring-slate-200",
 };
 
-export default function PaymentCardManageModal({ cards }: PaymentCardManageModalProps) {
-  const [isOpen, setIsOpen] = useState(false);
+export default function PaymentCardManageModal({
+  cards,
+  open,
+  onClose,
+  hideTrigger = false,
+}: PaymentCardManageModalProps) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = open !== undefined;
+  const isOpen = isControlled ? open : internalOpen;
 
   const [name, setName] = useState("");
   const [issuer, setIssuer] = useState<CardIssuer>("amex");
   const [error, setError] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<number | null>(null);
+  const editNameInputRef = useRef<HTMLInputElement>(null);
   const [editName, setEditName] = useState("");
   const [editIssuer, setEditIssuer] = useState<CardIssuer>("amex");
 
@@ -47,20 +58,34 @@ export default function PaymentCardManageModal({ cards }: PaymentCardManageModal
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isImeComposing(event)) return;
       if (event.key === "Escape" && !pending) {
-        setIsOpen(false);
         setEditingId(null);
         setError(null);
+        if (isControlled) {
+          onClose?.();
+        } else {
+          setInternalOpen(false);
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, pending]);
+  }, [isOpen, pending, isControlled, onClose]);
+
+  useEffect(() => {
+    if (editingId !== null) {
+      editNameInputRef.current?.focus();
+    }
+  }, [editingId]);
 
   const handleClose = () => {
     if (pending) return;
-    setIsOpen(false);
     setEditingId(null);
     setError(null);
+    if (isControlled) {
+      onClose?.();
+    } else {
+      setInternalOpen(false);
+    }
   };
 
   const handleCreate = (e: React.FormEvent) => {
@@ -122,19 +147,21 @@ export default function PaymentCardManageModal({ cards }: PaymentCardManageModal
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
-      >
-        <CreditCard size={14} className="text-slate-500" aria-hidden="true" />
-        <span>カード管理</span>
-        {activeCount > 0 ? (
-          <span className="rounded-full bg-slate-100 px-1.5 py-0.2 text-[11px] font-medium text-slate-600">
-            {activeCount}
-          </span>
-        ) : null}
-      </button>
+      {!hideTrigger ? (
+        <button
+          type="button"
+          onClick={() => setInternalOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
+        >
+          <CreditCard size={14} className="text-slate-500" aria-hidden="true" />
+          <span>カード管理</span>
+          {activeCount > 0 ? (
+            <span className="rounded-full bg-slate-100 px-1.5 py-0.2 text-[11px] font-medium text-slate-600">
+              {activeCount}
+            </span>
+          ) : null}
+        </button>
+      ) : null}
 
       {isOpen ? (
         <div
@@ -236,6 +263,7 @@ export default function PaymentCardManageModal({ cards }: PaymentCardManageModal
                           className="flex flex-col gap-2 bg-slate-50/80 px-2 py-3 sm:flex-row sm:items-center"
                         >
                           <input
+                            ref={editNameInputRef}
                             type="text"
                             maxLength={MAX_PAYMENT_CARD_NAME_LENGTH}
                             value={editName}

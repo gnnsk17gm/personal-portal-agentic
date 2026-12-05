@@ -144,3 +144,17 @@ export const financeCategories = sqliteTable(
     uniqueIndex('finance_categories_type_name_uidx').on(table.type, table.name),
   ],
 );
+
+export const categoryRules = sqliteTable(
+  'category_rules',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    keyword: text('keyword').notNull(),
+    category: text('category').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('category_rules_keyword_nocase_uidx').on(sql`${table.keyword} COLLATE NOCASE`),
+  ],
+);

@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   decodeCsvBuffer,
   detectCardType,
-  inferCategoryByKeyword,
-  inferExpenseCategory,
   normalizeAmexDate,
   normalizeMerchantNote,
   parseAmexAmount,
@@ -106,33 +104,6 @@ describe('amexCsvParser', () => {
       expect(parseAmexAmount('0')).toBe(0);
       expect(parseAmexAmount('')).toBeNull();
       expect(parseAmexAmount('abc')).toBeNull();
-    });
-  });
-
-  describe('カテゴリ推測（履歴優先 → キーワード辞書 → その他）', () => {
-    it('代表的な加盟店名キーワードから適切なカテゴリを推測する', () => {
-      expect(inferCategoryByKeyword('セブンイレブン 渋谷店')).toBe('食費');
-      expect(inferCategoryByKeyword('Amazon.co.jp')).toBe('日用品');
-      expect(inferCategoryByKeyword('JR東日本 モバイルSuica')).toBe('交通費');
-      expect(inferCategoryByKeyword('Apple iTunes Store')).toBe('趣味・娯楽');
-      expect(inferCategoryByKeyword('ユザワヤ 蒲田店')).toBe('趣味・娯楽');
-      expect(inferCategoryByKeyword('未知の商店')).toBeNull();
-    });
-
-    it('過去履歴マップに一致する場合はキーワード辞書より優先する', () => {
-      const history = new Map<string, string>([['Amazon.co.jp', '趣味・娯楽']]);
-      expect(inferExpenseCategory('Amazon.co.jp', history)).toEqual({
-        category: '趣味・娯楽',
-        source: 'history',
-      });
-      expect(inferExpenseCategory('ローソン 新宿店', history)).toEqual({
-        category: '食費',
-        source: 'keyword',
-      });
-      expect(inferExpenseCategory('未知の加盟店', history)).toEqual({
-        category: 'その他',
-        source: 'default',
-      });
     });
   });
 

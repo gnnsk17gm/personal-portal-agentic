@@ -35,6 +35,11 @@ import {
   type TransactionType,
 } from '@/lib/finance-constants';
 import {
+  createCategoryRule,
+  deleteCategoryRule,
+  updateCategoryRule,
+} from '@/lib/categoryRules';
+import {
   createPaymentCard,
   deletePaymentCard,
   togglePaymentCardActive,
@@ -657,6 +662,67 @@ export async function deletePaymentCardAction(id: number): Promise<FinanceAction
     return {
       ok: false,
       error: e instanceof Error ? e.message : 'カードの削除に失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+// ---------------------------------------------------------------------------
+// 自動振り分けルールマスタ管理 Server Actions
+// ---------------------------------------------------------------------------
+
+export async function createCategoryRuleAction(input: {
+  keyword: string;
+  category: string;
+}): Promise<FinanceActionResult> {
+  try {
+    createCategoryRule(input);
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : '振り分けルールの登録に失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+export async function updateCategoryRuleAction(
+  id: number,
+  input: {
+    keyword: string;
+    category: string;
+  },
+): Promise<FinanceActionResult> {
+  try {
+    const updated = updateCategoryRule(id, input);
+    if (!updated) {
+      return { ok: false, error: '対象の振り分けルールが見つかりませんでした' };
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : '振り分けルールの更新に失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+export async function deleteCategoryRuleAction(id: number): Promise<FinanceActionResult> {
+  try {
+    const deleted = deleteCategoryRule(id);
+    if (!deleted) {
+      return { ok: false, error: '対象の振り分けルールが見つかりませんでした' };
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : '振り分けルールの削除に失敗しました',
     };
   }
 
