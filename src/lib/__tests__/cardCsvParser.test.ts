@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
   decodeCsvBuffer,
+  detectCardType,
   inferCategoryByKeyword,
   inferExpenseCategory,
   normalizeAmexDate,
   normalizeMerchantNote,
   parseAmexAmount,
   parseAmexCsv,
+  parseCardCsv,
   parseCsv,
-} from '@/lib/amexCsvParser';
+} from '@/lib/cardCsvParser';
 
 const AMEX_HEADER =
   'ご利用日,データ処理日,ご利用内容,カード会員様名,会員番号 #,金額,海外通貨利用金額,換算レート';
+
+const RAKUTEN_HEADER =
+  '"利用日","利用店名・商品名","利用者","支払方法","利用金額","手数料/利息","支払総額","11月支払金額","当月請求額","12月繰越残高","新規サイン"';
 
 describe('amexCsvParser', () => {
   describe('decodeCsvBuffer', () => {
@@ -128,6 +133,103 @@ describe('amexCsvParser', () => {
         category: 'その他',
         source: 'default',
       });
+    });
+  });
+
+  describe('detectCardType & parseCardCsv（カード形式自動判別・楽天カード対応）', () => {
+    it('ヘッダー行から AMEX 形式と楽天カード形式を自動判別し、未対応は null を返す', () => {
+      expect(detectCardType(AMEX_HEADER.split(','))).toBe('amex');
+      expect(
+        detectCardType([
+          '利用日',
+          '利用店名・商品名',
+          '利用者',
+          '支払方法',
+          '利用金額',
+        ]),
+      ).toBe('rakuten');
+      expect(detectCardType(['date', 'description', 'price'])).toBeNull();
+    });
+
+    it('AMEX CSV を parseCardCsv でパースすると cardType: amex として正常に処理される', () => {
+      const csv = [
+        AMEX_HEADER,
+        '2026/11/20,2026/11/21,セブンイレブン,TARO YAMADA,XXXX-12345,"1,308",,',
+      ].join('\n');
+
+      const result = parseCardCsv(csv);
+      expect(result.cardType).toBe('amex');
+      expect(result.skippedCount).toBe(0);
+      expect(result.rows).toHaveLength(1);
+      expect(result.rows[0]).toMatchObject({
+        date: '2026-11-20',
+        note: 'セブンイレブン',
+        amount: 1308,
+        isNegativeOrZero: false,
+      });
+    });
+
+    it('楽天カード CSV を正常パースし、日付変換・NFKC正規化・カンマ付き金額変換ができる', () => {
+      const csv = [
+        RAKUTEN_HEADER,
+        '"2026/10/22","プレミアムドッグフード　ＰＯＣ","本人","1回払い","29,990","0","29990","29990","29990","0","*"',
+        '"2026/10/16","GOOGLE GOOGLE ON","本人","1回払い","2900","0","2900","2900","2900","0","*"',
+      ].join('\r\n');
+
+      const result = parseCardCsv(csv);
+      expect(result.cardType).toBe('rakuten');
+      expect(result.skippedCount).toBe(0);
+      expect(result.rows).toHaveLength(2);
+
+      expect(result.rows[0]).toMatchObject({
+        date: '2026-10-22',
+        note: 'プレミアムドッグフード POC',
+        amount: 29990,
+        isNegativeOrZero: false,
+      });
+
+      expect(result.rows[1]).toMatchObject({
+        date: '2026-10-16',
+        note: 'GOOGLE GOOGLE ON',
+        amount: 2900,
+        isNegativeOrZero: false,
+      });
+    });
+
+    it('楽天カード CSV の末尾集計行（利用日が空欄または日付形式外）をエラーにせず自動スキップする', () => {
+      const csv = [
+        RAKUTEN_HEADER,
+        '"2026/10/22","プレミアムドッグフード　ＰＯＣ","本人","1回払い","29990","0","29990","29990","29990","0","*"',
+        '"","合計","","","29990","0","29990","29990","29990","0",""',
+        '"合計","","","","29990","0","29990","29990","29990","0",""',
+      ].join('\n');
+
+      const result = parseCardCsv(csv);
+      expect(result.cardType).toBe('rakuten');
+      expect(result.rows).toHaveLength(1);
+      expect(result.skippedCount).toBe(2);
+    });
+
+    it('楽天カード CSV のマイナス金額・0円行（ポイント相殺・返金等）を isNegativeOrZero: true と判定する', () => {
+      const csv = [
+        RAKUTEN_HEADER,
+        '"2026/10/25","楽天ポイント利用","本人","1回払い","-1500","0","-1500","-1500","-1500","0","*"',
+        '"2026/10/24","テストキャンセル","本人","1回払い","0","0","0","0","0","0","*"',
+        '"2026/10/22","通常決済","本人","1回払い","1200","0","1200","1200","1200","0","*"',
+      ].join('\n');
+
+      const result = parseCardCsv(csv);
+      expect(result.cardType).toBe('rakuten');
+      expect(result.rows).toHaveLength(3);
+      expect(result.rows[0]).toMatchObject({ amount: -1500, isNegativeOrZero: true });
+      expect(result.rows[1]).toMatchObject({ amount: 0, isNegativeOrZero: true });
+      expect(result.rows[2]).toMatchObject({ amount: 1200, isNegativeOrZero: false });
+    });
+
+    it('未対応フォーマットの CSV は分かりやすい日本語エラーを投げる', () => {
+      expect(() => parseCardCsv('date,description,price\n2026/11/20,test,100')).toThrow(
+        '対応していないCSV形式です（AMEX または 楽天カードの利用明細CSVを選択してください）',
+      );
     });
   });
 });

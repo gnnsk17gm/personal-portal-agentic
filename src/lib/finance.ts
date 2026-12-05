@@ -10,7 +10,7 @@ import {
   inferExpenseCategory,
   normalizeMerchantNote,
   type ParsedAmexRow,
-} from '@/lib/amexCsvParser';
+} from '@/lib/cardCsvParser';
 import {
   MAX_DAY_OF_MONTH,
   MAX_FINANCE_AMOUNT,
@@ -742,18 +742,21 @@ export function hasRecurringGenerationRecord(
 // AMEX CSV インポート用ヘルパー（重複判定・過去履歴学習・一括トランザクション登録）
 // ---------------------------------------------------------------------------
 
-export type AmexImportRowStatus = 'new' | 'duplicate' | 'negative';
+export type CardImportRowStatus = 'new' | 'duplicate' | 'negative';
+export type AmexImportRowStatus = CardImportRowStatus;
 
-export interface ClassifiedAmexRow {
+export interface ClassifiedCardRow {
   rowIndex: number;
   date: string;
   note: string;
   amount: number;
   category: string;
   categorySource: 'history' | 'keyword' | 'default';
-  status: AmexImportRowStatus;
+  status: CardImportRowStatus;
   selected: boolean;
 }
+
+export type ClassifiedAmexRow = ClassifiedCardRow;
 
 export interface BulkCreateTransactionItem {
   date: string;

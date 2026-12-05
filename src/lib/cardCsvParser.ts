@@ -4,13 +4,24 @@ import {
   type ExpenseCategory,
 } from '@/lib/finance-constants';
 
-export interface ParsedAmexRow {
+export type CardType = 'amex' | 'rakuten';
+
+export interface ParsedCardRow {
   rowIndex: number;
   date: string;
   rawNote: string;
   note: string;
   amount: number;
   isNegativeOrZero: boolean;
+}
+
+/** 後方互換用エイリアス */
+export type ParsedAmexRow = ParsedCardRow;
+
+export interface ParseCardCsvResult {
+  cardType: CardType;
+  rows: ParsedCardRow[];
+  skippedCount: number;
 }
 
 export interface ParseAmexCsvResult {
@@ -296,27 +307,56 @@ export function parseAmexAmount(raw: string): number | null {
   return value;
 }
 
+const CARD_COLUMN_MAPPINGS: Record<
+  CardType,
+  { date: string; note: string; amount: string }
+> = {
+  amex: {
+    date: 'ご利用日',
+    note: 'ご利用内容',
+    amount: '金額',
+  },
+  rakuten: {
+    date: '利用日',
+    note: '利用店名・商品名',
+    amount: '利用金額',
+  },
+};
+
 /**
- * AMEX 利用明細 CSV テキストを解析し、正規化済み明細行の配列を返す。
+ * CSV のヘッダー行からカード種別（AMEX / 楽天カード）を自動判別する。
+ * 対応外フォーマットの場合は null を返す。
  */
-export function parseAmexCsv(csvText: string): ParseAmexCsvResult {
-  const records = parseCsv(csvText);
-  if (records.length === 0) {
-    throw new Error('CSV ファイルが空です');
+export function detectCardType(headerCells: readonly string[]): CardType | null {
+  const normalized = headerCells.map((cell) => cell.normalize('NFKC').trim());
+  const headerSet = new Set(normalized);
+
+  if (
+    headerSet.has(CARD_COLUMN_MAPPINGS.amex.date) &&
+    headerSet.has(CARD_COLUMN_MAPPINGS.amex.note) &&
+    headerSet.has(CARD_COLUMN_MAPPINGS.amex.amount)
+  ) {
+    return 'amex';
   }
 
-  const header = records[0].map((cell) => cell.normalize('NFKC').trim());
-  const dateIdx = header.findIndex((h) => h === 'ご利用日');
-  const noteIdx = header.findIndex((h) => h === 'ご利用内容');
-  const amountIdx = header.findIndex((h) => h === '金額');
-
-  if (dateIdx === -1 || noteIdx === -1 || amountIdx === -1) {
-    throw new Error(
-      'AMEX 利用明細のヘッダー（ご利用日・ご利用内容・金額）が見つかりませんでした',
-    );
+  if (
+    headerSet.has(CARD_COLUMN_MAPPINGS.rakuten.date) &&
+    headerSet.has(CARD_COLUMN_MAPPINGS.rakuten.note) &&
+    headerSet.has(CARD_COLUMN_MAPPINGS.rakuten.amount)
+  ) {
+    return 'rakuten';
   }
 
-  const rows: ParsedAmexRow[] = [];
+  return null;
+}
+
+function parseRowsByColumnIndices(
+  records: string[][],
+  dateIdx: number,
+  noteIdx: number,
+  amountIdx: number,
+): { rows: ParsedCardRow[]; skippedCount: number } {
+  const rows: ParsedCardRow[] = [];
   let skippedCount = 0;
 
   for (let i = 1; i < records.length; i += 1) {
@@ -342,6 +382,56 @@ export function parseAmexCsv(csvText: string): ParseAmexCsvResult {
   }
 
   return { rows, skippedCount };
+}
+
+/**
+ * クレジットカード利用明細 CSV（AMEX / 楽天カード）を自動判別して解析し、
+ * カード種別と正規化済み明細行の配列を返す。
+ */
+export function parseCardCsv(csvText: string): ParseCardCsvResult {
+  const records = parseCsv(csvText);
+  if (records.length === 0) {
+    throw new Error('CSV ファイルが空です');
+  }
+
+  const header = records[0].map((cell) => cell.normalize('NFKC').trim());
+  const cardType = detectCardType(header);
+  if (cardType === null) {
+    throw new Error(
+      '対応していないCSV形式です（AMEX または 楽天カードの利用明細CSVを選択してください）',
+    );
+  }
+
+  const columns = CARD_COLUMN_MAPPINGS[cardType];
+  const dateIdx = header.findIndex((h) => h === columns.date);
+  const noteIdx = header.findIndex((h) => h === columns.note);
+  const amountIdx = header.findIndex((h) => h === columns.amount);
+
+  const { rows, skippedCount } = parseRowsByColumnIndices(records, dateIdx, noteIdx, amountIdx);
+  return { cardType, rows, skippedCount };
+}
+
+/**
+ * AMEX 利用明細 CSV テキストを解析し、正規化済み明細行の配列を返す（後方互換用）。
+ */
+export function parseAmexCsv(csvText: string): ParseAmexCsvResult {
+  const records = parseCsv(csvText);
+  if (records.length === 0) {
+    throw new Error('CSV ファイルが空です');
+  }
+
+  const header = records[0].map((cell) => cell.normalize('NFKC').trim());
+  const dateIdx = header.findIndex((h) => h === CARD_COLUMN_MAPPINGS.amex.date);
+  const noteIdx = header.findIndex((h) => h === CARD_COLUMN_MAPPINGS.amex.note);
+  const amountIdx = header.findIndex((h) => h === CARD_COLUMN_MAPPINGS.amex.amount);
+
+  if (dateIdx === -1 || noteIdx === -1 || amountIdx === -1) {
+    throw new Error(
+      'AMEX 利用明細のヘッダー（ご利用日・ご利用内容・金額）が見つかりませんでした',
+    );
+  }
+
+  return parseRowsByColumnIndices(records, dateIdx, noteIdx, amountIdx);
 }
 
 /**

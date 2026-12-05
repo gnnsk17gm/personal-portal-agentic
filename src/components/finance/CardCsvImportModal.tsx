@@ -3,30 +3,42 @@
 import { useEffect, useRef, useState, useTransition, type DragEvent } from "react";
 import { AlertCircle, CheckCircle2, FileSpreadsheet, RotateCcw, Upload, X } from "lucide-react";
 import {
-  importAmexTransactionsAction,
-  previewAmexCsvAction,
+  importCardTransactionsAction,
+  previewCardCsvAction,
 } from "@/app/finance/actions";
-import { decodeCsvBuffer, parseAmexCsv } from "@/lib/amexCsvParser";
-import type { ClassifiedAmexRow } from "@/lib/finance";
+import { decodeCsvBuffer, parseCardCsv, type CardType } from "@/lib/cardCsvParser";
+import type { ClassifiedCardRow } from "@/lib/finance";
 import type { CategoryGroupWithCategories } from "@/lib/financeCategories";
 import { MAX_NOTE_LENGTH, formatYen } from "@/lib/finance-constants";
 
-interface AmexCsvImportModalProps {
+interface CardCsvImportModalProps {
   currentMonth: string;
   expenseGroups: CategoryGroupWithCategories[];
 }
 
 type ModalStep = "select" | "preview";
 
-export default function AmexCsvImportModal({
+const CARD_TYPE_BADGE: Record<CardType, { label: string; className: string }> = {
+  amex: {
+    label: "AMEX",
+    className: "bg-sky-50 text-sky-700 ring-1 ring-sky-200",
+  },
+  rakuten: {
+    label: "楽天カード",
+    className: "bg-rose-50 text-rose-700 ring-1 ring-rose-200",
+  },
+};
+
+export default function CardCsvImportModal({
   currentMonth,
   expenseGroups,
-}: AmexCsvImportModalProps) {
+}: CardCsvImportModalProps) {
   const nonEmptyGroups = expenseGroups.filter((g) => g.categories.length > 0);
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<ModalStep>("select");
   const [fileName, setFileName] = useState<string>("");
-  const [rows, setRows] = useState<ClassifiedAmexRow[]>([]);
+  const [cardType, setCardType] = useState<CardType | null>(null);
+  const [rows, setRows] = useState<ClassifiedCardRow[]>([]);
   const [skippedCount, setSkippedCount] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +61,7 @@ export default function AmexCsvImportModal({
   const resetModalState = () => {
     setStep("select");
     setFileName("");
+    setCardType(null);
     setRows([]);
     setSkippedCount(0);
     setError(null);
@@ -80,7 +93,7 @@ export default function AmexCsvImportModal({
     try {
       const buffer = await file.arrayBuffer();
       const csvText = decodeCsvBuffer(buffer);
-      const parsed = parseAmexCsv(csvText);
+      const parsed = parseCardCsv(csvText);
 
       if (parsed.rows.length === 0) {
         setError("取り込み可能な明細行が見つかりませんでした");
@@ -88,7 +101,7 @@ export default function AmexCsvImportModal({
       }
 
       startTransition(async () => {
-        const res = await previewAmexCsvAction(
+        const res = await previewCardCsvAction(
           parsed.rows.map((r) => ({
             rowIndex: r.rowIndex,
             date: r.date,
@@ -101,6 +114,7 @@ export default function AmexCsvImportModal({
           return;
         }
         setFileName(file.name);
+        setCardType(parsed.cardType);
         setRows(res.rows);
         setSkippedCount(parsed.skippedCount);
         setStep("preview");
@@ -170,7 +184,7 @@ export default function AmexCsvImportModal({
     setError(null);
 
     startTransition(async () => {
-      const res = await importAmexTransactionsAction(
+      const res = await importCardTransactionsAction(
         selectedRows.map((row) => ({
           date: row.date,
           amount: row.amount,
@@ -229,7 +243,7 @@ export default function AmexCsvImportModal({
           onClick={handleClose}
           role="dialog"
           aria-modal="true"
-          aria-labelledby="amex-csv-modal-title"
+          aria-labelledby="card-csv-modal-title"
         >
           <div
             className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
@@ -240,12 +254,12 @@ export default function AmexCsvImportModal({
               <div className="flex items-center gap-2.5">
                 <FileSpreadsheet size={18} className="text-slate-600" aria-hidden="true" />
                 <div>
-                  <h3 id="amex-csv-modal-title" className="text-base font-semibold text-slate-900">
-                    AMEX 利用明細 CSV インポート
+                  <h3 id="card-csv-modal-title" className="text-base font-semibold text-slate-900">
+                    カード利用明細 CSV 取込
                   </h3>
                   <p className="text-xs text-slate-500">
                     {step === "select"
-                      ? "AMEX 会員サイトからダウンロードした CSV ファイルを選択してください"
+                      ? "AMEX・楽天カードの利用明細 CSV に対応しています"
                       : `${fileName}（全 ${rows.length} 件${skippedCount > 0 ? `／対象外 ${skippedCount} 行スキップ` : ""}）`}
                   </p>
                 </div>
@@ -315,7 +329,14 @@ export default function AmexCsvImportModal({
               <>
                 {/* サマリーバー */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-6 py-3 text-xs">
-                  <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-3">
+                    {cardType ? (
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${CARD_TYPE_BADGE[cardType].className}`}
+                      >
+                        {CARD_TYPE_BADGE[cardType].label}
+                      </span>
+                    ) : null}
                     <span className="font-medium text-slate-700">
                       選択中:{" "}
                       <strong className="text-slate-900 tabular-nums">
@@ -356,7 +377,7 @@ export default function AmexCsvImportModal({
                       <tr className="border-b border-slate-200 text-slate-500">
                         <th className="w-9 py-2 pr-2 font-medium">取込</th>
                         <th className="w-28 py-2 pr-3 font-medium">日付</th>
-                        <th className="py-2 pr-3 font-medium">ご利用内容（メモ）</th>
+                        <th className="py-2 pr-3 font-medium">利用店名・内容（メモ）</th>
                         <th className="w-24 py-2 pr-3 text-right font-medium">金額</th>
                         <th className="w-36 py-2 pr-3 font-medium">カテゴリ</th>
                         <th className="w-40 py-2 font-medium">ステータス</th>
@@ -439,7 +460,7 @@ export default function AmexCsvImportModal({
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 ring-1 ring-slate-200">
-                                  引き落とし・返金（除外推奨）
+                                  除外推奨（返金・ポイント相殺等）
                                 </span>
                               )}
                             </td>

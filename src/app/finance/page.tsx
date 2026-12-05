@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Calendar } from "lucide-react";
-import AmexCsvImportModal from "@/components/finance/AmexCsvImportModal";
+import CardCsvImportModal from "@/components/finance/CardCsvImportModal";
 import CategoryBreakdown from "@/components/finance/CategoryBreakdown";
 import CategoryManageModal from "@/components/finance/CategoryManageModal";
 import FinanceSummaryCards from "@/components/finance/FinanceSummaryCards";
@@ -97,8 +97,8 @@ export default async function FinancePage({
             expenseColorMap={overview.categoryCatalog.expenseColorMap}
           />
 
-          {/* AMEX 利用明細 CSV インポートボタン */}
-          <AmexCsvImportModal
+          {/* カード利用明細 CSV インポートボタン */}
+          <CardCsvImportModal
             currentMonth={month}
             expenseGroups={overview.categoryCatalog.expenseGroups}
           />

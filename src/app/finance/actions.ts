@@ -251,18 +251,22 @@ export async function deleteRecurringExpenseAction(id: number): Promise<FinanceA
   return { ok: true, error: null };
 }
 
-export interface PreviewAmexCsvResult {
+export interface PreviewCardCsvResult {
   ok: boolean;
   rows: ClassifiedAmexRow[];
   error: string | null;
 }
 
-export interface ImportAmexTransactionsResult {
+export type PreviewAmexCsvResult = PreviewCardCsvResult;
+
+export interface ImportCardTransactionsResult {
   ok: boolean;
   insertedCount: number;
   months: string[];
   error: string | null;
 }
+
+export type ImportAmexTransactionsResult = ImportCardTransactionsResult;
 
 interface RawPreviewRow {
   rowIndex: number;
@@ -296,9 +300,9 @@ function isBulkCreateItem(value: unknown): value is BulkCreateTransactionItem {
   );
 }
 
-export async function previewAmexCsvAction(
+export async function previewCardCsvAction(
   rawRows: unknown,
-): Promise<PreviewAmexCsvResult> {
+): Promise<PreviewCardCsvResult> {
   if (!Array.isArray(rawRows) || !rawRows.every(isRawPreviewRow)) {
     return { ok: false, rows: [], error: 'プレビューデータの形式が不正です' };
   }
@@ -315,9 +319,15 @@ export async function previewAmexCsvAction(
   }
 }
 
-export async function importAmexTransactionsAction(
+export async function previewAmexCsvAction(
+  rawRows: unknown,
+): Promise<PreviewAmexCsvResult> {
+  return previewCardCsvAction(rawRows);
+}
+
+export async function importCardTransactionsAction(
   rawItems: unknown,
-): Promise<ImportAmexTransactionsResult> {
+): Promise<ImportCardTransactionsResult> {
   if (!Array.isArray(rawItems) || !rawItems.every(isBulkCreateItem)) {
     return {
       ok: false,
@@ -355,6 +365,12 @@ export async function importAmexTransactionsAction(
       error: e instanceof Error ? e.message : '一括登録に失敗しました',
     };
   }
+}
+
+export async function importAmexTransactionsAction(
+  rawItems: unknown,
+): Promise<ImportAmexTransactionsResult> {
+  return importCardTransactionsAction(rawItems);
 }
 
 // ---------------------------------------------------------------------------
