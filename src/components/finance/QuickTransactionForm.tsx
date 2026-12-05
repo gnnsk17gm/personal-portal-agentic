@@ -5,13 +5,21 @@ import { Plus } from "lucide-react";
 import { createTransactionAction } from "@/app/finance/actions";
 import AmountInput from "@/components/finance/AmountInput";
 import type { CategoryGroupWithCategories } from "@/lib/financeCategories";
-import { MAX_NOTE_LENGTH, type TransactionType } from "@/lib/finance-constants";
+import {
+  MAX_NOTE_LENGTH,
+  PAYMENT_METHODS,
+  PAYMENT_METHOD_LABELS,
+  type PaymentMethod,
+  type TransactionType,
+} from "@/lib/finance-constants";
+import type { PaymentCardRecord } from "@/lib/paymentCards";
 
 interface QuickTransactionFormProps {
   todayDate: string;
   yesterdayDate: string;
   expenseGroups: CategoryGroupWithCategories[];
   incomeGroups: CategoryGroupWithCategories[];
+  paymentCards: PaymentCardRecord[];
 }
 
 export default function QuickTransactionForm({
@@ -19,6 +27,7 @@ export default function QuickTransactionForm({
   yesterdayDate,
   expenseGroups,
   incomeGroups,
+  paymentCards,
 }: QuickTransactionFormProps) {
   const [type, setType] = useState<TransactionType>("expense");
   const [amount, setAmount] = useState("");
@@ -26,9 +35,19 @@ export default function QuickTransactionForm({
   const [category, setCategory] = useState<string>(firstExpense);
   const [date, setDate] = useState(todayDate);
   const [note, setNote] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("");
+  const [paymentCardId, setPaymentCardId] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
   const [pending, startTransition] = useTransition();
+
+  const activeCards = useMemo(
+    () => paymentCards.filter((card) => card.isActive),
+    [paymentCards],
+  );
+  const effectivePaymentCardId = activeCards.some((c) => String(c.id) === paymentCardId)
+    ? paymentCardId
+    : "";
 
   const activeGroups = useMemo(
     () => (type === "expense" ? expenseGroups : incomeGroups).filter((g) => g.categories.length > 0),
@@ -61,6 +80,12 @@ export default function QuickTransactionForm({
     formData.set("category", effectiveCategory);
     formData.set("date", date);
     formData.set("note", note);
+    if (type === "expense" && paymentMethod) {
+      formData.set("paymentMethod", paymentMethod);
+      if (paymentMethod === "credit_card" && effectivePaymentCardId) {
+        formData.set("paymentCardId", effectivePaymentCardId);
+      }
+    }
 
     startTransition(async () => {
       const res = await createTransactionAction({ ok: false, error: null, nonce: 0 }, formData);
@@ -217,6 +242,66 @@ export default function QuickTransactionForm({
             />
           </div>
         </div>
+
+        {type === "expense" ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="quick-payment-method"
+                className="mb-1 block text-xs font-medium text-slate-600"
+              >
+                支払い方法（任意）
+              </label>
+              <select
+                id="quick-payment-method"
+                value={paymentMethod}
+                onChange={(e) => {
+                  const next = e.target.value as PaymentMethod | "";
+                  setPaymentMethod(next);
+                  if (next !== "credit_card") {
+                    setPaymentCardId("");
+                  }
+                  setSavedNotice(false);
+                }}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+              >
+                <option value="">未指定</option>
+                {PAYMENT_METHODS.map((method) => (
+                  <option key={method} value={method}>
+                    {PAYMENT_METHOD_LABELS[method]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {paymentMethod === "credit_card" ? (
+              <div>
+                <label
+                  htmlFor="quick-payment-card"
+                  className="mb-1 block text-xs font-medium text-slate-600"
+                >
+                  利用カード（任意）
+                </label>
+                <select
+                  id="quick-payment-card"
+                  value={effectivePaymentCardId}
+                  onChange={(e) => {
+                    setPaymentCardId(e.target.value);
+                    setSavedNotice(false);
+                  }}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+                >
+                  <option value="">カード未指定</option>
+                  {activeCards.map((card) => (
+                    <option key={card.id} value={String(card.id)}>
+                      {card.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="min-h-5 text-xs">

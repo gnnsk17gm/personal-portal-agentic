@@ -26,11 +26,20 @@ import {
   updateFinanceCategory,
 } from '@/lib/financeCategories';
 import {
+  isValidPaymentMethod,
   isValidRecurringFrequency,
   isValidTransactionType,
+  type CardIssuer,
+  type PaymentMethod,
   type RecurringFrequency,
   type TransactionType,
 } from '@/lib/finance-constants';
+import {
+  createPaymentCard,
+  deletePaymentCard,
+  togglePaymentCardActive,
+  updatePaymentCard,
+} from '@/lib/paymentCards';
 
 export interface FinanceActionResult {
   ok: boolean;
@@ -50,6 +59,22 @@ function parseStrictInt(raw: FormDataEntryValue | null): number {
   return Number.parseInt(trimmed, 10);
 }
 
+function parseOptionalPaymentMethod(raw: FormDataEntryValue | null): PaymentMethod | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (trimmed === '') return null;
+  return isValidPaymentMethod(trimmed) ? trimmed : null;
+}
+
+function parseOptionalPositiveInt(raw: FormDataEntryValue | null): number | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (trimmed === '') return null;
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number.parseInt(trimmed, 10);
+  return parsed > 0 ? parsed : null;
+}
+
 function revalidateFinance(): void {
   revalidatePath('/finance');
 }
@@ -63,6 +88,8 @@ export async function createTransactionAction(
   const rawDate = formData.get('date');
   const rawNote = formData.get('note');
   const amount = parseStrictInt(formData.get('amount'));
+  const paymentMethod = parseOptionalPaymentMethod(formData.get('paymentMethod'));
+  const paymentCardId = parseOptionalPositiveInt(formData.get('paymentCardId'));
 
   const type = typeof rawType === 'string' && isValidTransactionType(rawType) ? rawType : null;
   if (!type) {
@@ -76,6 +103,8 @@ export async function createTransactionAction(
       category: typeof rawCategory === 'string' ? rawCategory : '',
       date: typeof rawDate === 'string' ? rawDate : '',
       note: typeof rawNote === 'string' ? rawNote : '',
+      paymentMethod,
+      paymentCardId,
     });
   } catch (e) {
     return {
@@ -97,6 +126,8 @@ export async function updateTransactionAction(
     category: string;
     date: string;
     note: string;
+    paymentMethod?: PaymentMethod | null;
+    paymentCardId?: number | null;
   },
 ): Promise<FinanceActionResult> {
   try {
@@ -158,6 +189,8 @@ export async function createRecurringExpenseAction(
   const rawFrequency = formData.get('frequency');
   const amount = parseStrictInt(formData.get('amount'));
   const dayOfMonth = parseStrictInt(formData.get('dayOfMonth'));
+  const paymentMethod = parseOptionalPaymentMethod(formData.get('paymentMethod'));
+  const paymentCardId = parseOptionalPositiveInt(formData.get('paymentCardId'));
   const frequency: RecurringFrequency =
     typeof rawFrequency === 'string' && isValidRecurringFrequency(rawFrequency)
       ? rawFrequency
@@ -173,6 +206,8 @@ export async function createRecurringExpenseAction(
       frequency,
       monthOfYear,
       dayOfMonth,
+      paymentMethod,
+      paymentCardId,
     });
   } catch (e) {
     return {
@@ -195,6 +230,8 @@ export async function updateRecurringExpenseAction(
     frequency?: RecurringFrequency;
     monthOfYear?: number | null;
     dayOfMonth: number;
+    paymentMethod?: PaymentMethod | null;
+    paymentCardId?: number | null;
     isActive?: boolean;
   },
 ): Promise<FinanceActionResult> {
@@ -327,6 +364,7 @@ export async function previewAmexCsvAction(
 
 export async function importCardTransactionsAction(
   rawItems: unknown,
+  paymentCardId?: number | null,
 ): Promise<ImportCardTransactionsResult> {
   if (!Array.isArray(rawItems) || !rawItems.every(isBulkCreateItem)) {
     return {
@@ -346,8 +384,22 @@ export async function importCardTransactionsAction(
     };
   }
 
+  const normalizedCardId =
+    paymentCardId === undefined || paymentCardId === null ? null : paymentCardId;
+  if (normalizedCardId !== null && (!Number.isInteger(normalizedCardId) || normalizedCardId <= 0)) {
+    return {
+      ok: false,
+      insertedCount: 0,
+      months: [],
+      error: '選択されたカードIDが不正です',
+    };
+  }
+
   try {
-    const inserted = bulkCreateTransactions(rawItems);
+    const inserted = bulkCreateTransactions(rawItems, undefined, {
+      paymentMethod: 'credit_card',
+      paymentCardId: normalizedCardId,
+    });
     const months = Array.from(new Set(inserted.map((tx) => tx.date.slice(0, 7)))).sort();
     revalidateFinance();
     revalidatePath('/');
@@ -369,8 +421,9 @@ export async function importCardTransactionsAction(
 
 export async function importAmexTransactionsAction(
   rawItems: unknown,
+  paymentCardId?: number | null,
 ): Promise<ImportAmexTransactionsResult> {
-  return importCardTransactionsAction(rawItems);
+  return importCardTransactionsAction(rawItems, paymentCardId);
 }
 
 // ---------------------------------------------------------------------------
@@ -521,6 +574,89 @@ export async function reorderCategoriesInGroupAction(
     return {
       ok: false,
       error: e instanceof Error ? e.message : 'カテゴリの並び替えに失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+// ---------------------------------------------------------------------------
+// 所持カードマスタ管理 Server Actions
+// ---------------------------------------------------------------------------
+
+export async function createPaymentCardAction(input: {
+  name: string;
+  issuer: CardIssuer;
+  isActive?: boolean;
+}): Promise<FinanceActionResult> {
+  try {
+    createPaymentCard(input);
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'カードの登録に失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+export async function updatePaymentCardAction(
+  id: number,
+  input: {
+    name: string;
+    issuer: CardIssuer;
+    isActive?: boolean;
+  },
+): Promise<FinanceActionResult> {
+  try {
+    const updated = updatePaymentCard(id, input);
+    if (!updated) {
+      return { ok: false, error: '対象のカードが見つかりませんでした' };
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'カードの更新に失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+export async function togglePaymentCardActiveAction(
+  id: number,
+  isActive?: boolean,
+): Promise<FinanceActionResult> {
+  try {
+    const updated = togglePaymentCardActive(id, isActive);
+    if (!updated) {
+      return { ok: false, error: '対象のカードが見つかりませんでした' };
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'カードの状態切替に失敗しました',
+    };
+  }
+
+  revalidateFinanceAndHome();
+  return { ok: true, error: null };
+}
+
+export async function deletePaymentCardAction(id: number): Promise<FinanceActionResult> {
+  try {
+    const deleted = deletePaymentCard(id);
+    if (!deleted) {
+      return { ok: false, error: '対象のカードが見つかりませんでした' };
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'カードの削除に失敗しました',
     };
   }
 

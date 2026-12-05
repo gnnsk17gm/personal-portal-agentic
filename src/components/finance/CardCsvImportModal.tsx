@@ -1,7 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type DragEvent } from "react";
-import { AlertCircle, CheckCircle2, FileSpreadsheet, RotateCcw, Upload, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useTransition, type DragEvent } from "react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  CreditCard,
+  FileSpreadsheet,
+  RotateCcw,
+  Upload,
+  X,
+} from "lucide-react";
 import {
   importCardTransactionsAction,
   previewCardCsvAction,
@@ -10,13 +20,15 @@ import { decodeCsvBuffer, parseCardCsv, type CardType } from "@/lib/cardCsvParse
 import type { ClassifiedCardRow } from "@/lib/finance";
 import type { CategoryGroupWithCategories } from "@/lib/financeCategories";
 import { MAX_NOTE_LENGTH, formatYen } from "@/lib/finance-constants";
+import type { PaymentCardRecord } from "@/lib/paymentCards";
 
 interface CardCsvImportModalProps {
   currentMonth: string;
   expenseGroups: CategoryGroupWithCategories[];
+  paymentCards: PaymentCardRecord[];
 }
 
-type ModalStep = "select" | "preview";
+type ModalStep = "select" | "card" | "preview";
 
 const CARD_TYPE_BADGE: Record<CardType, { label: string; className: string }> = {
   amex: {
@@ -32,12 +44,14 @@ const CARD_TYPE_BADGE: Record<CardType, { label: string; className: string }> = 
 export default function CardCsvImportModal({
   currentMonth,
   expenseGroups,
+  paymentCards,
 }: CardCsvImportModalProps) {
   const nonEmptyGroups = expenseGroups.filter((g) => g.categories.length > 0);
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<ModalStep>("select");
   const [fileName, setFileName] = useState<string>("");
   const [cardType, setCardType] = useState<CardType | null>(null);
+  const [selectedCardId, setSelectedCardId] = useState<number | null>(null);
   const [rows, setRows] = useState<ClassifiedCardRow[]>([]);
   const [skippedCount, setSkippedCount] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -45,6 +59,27 @@ export default function CardCsvImportModal({
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const matchingActiveCards = useMemo(() => {
+    if (!cardType) return [];
+    return paymentCards.filter((card) => card.isActive && card.issuer === cardType);
+  }, [paymentCards, cardType]);
+
+  const selectedCard = useMemo(
+    () =>
+      selectedCardId !== null
+        ? (matchingActiveCards.find((card) => card.id === selectedCardId) ?? null)
+        : null,
+    [matchingActiveCards, selectedCardId],
+  );
+
+  useEffect(() => {
+    if (!notice) return;
+    const timerId = window.setTimeout(() => {
+      setNotice(null);
+    }, 5000);
+    return () => window.clearTimeout(timerId);
+  }, [notice]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -62,6 +97,7 @@ export default function CardCsvImportModal({
     setStep("select");
     setFileName("");
     setCardType(null);
+    setSelectedCardId(null);
     setRows([]);
     setSkippedCount(0);
     setError(null);
@@ -115,9 +151,13 @@ export default function CardCsvImportModal({
         }
         setFileName(file.name);
         setCardType(parsed.cardType);
+        const candidates = paymentCards.filter(
+          (card) => card.isActive && card.issuer === parsed.cardType,
+        );
+        setSelectedCardId(candidates.length === 1 ? candidates[0].id : null);
         setRows(res.rows);
         setSkippedCount(parsed.skippedCount);
-        setStep("preview");
+        setStep("card");
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : "CSV ファイルの読み込みに失敗しました");
@@ -191,6 +231,7 @@ export default function CardCsvImportModal({
           category: row.category,
           note: row.note,
         })),
+        selectedCard ? selectedCard.id : null,
       );
       if (!res.ok) {
         setError(res.error ?? "一括登録に失敗しました");
@@ -259,8 +300,10 @@ export default function CardCsvImportModal({
                   </h3>
                   <p className="text-xs text-slate-500">
                     {step === "select"
-                      ? "AMEX・楽天カードの利用明細 CSV に対応しています"
-                      : `${fileName}（全 ${rows.length} 件${skippedCount > 0 ? `／対象外 ${skippedCount} 行スキップ` : ""}）`}
+                      ? "AMEX・楽天カードの利用明細 CSV を選択してください"
+                      : step === "card"
+                        ? "利用したカード種別を選択してください"
+                        : `${fileName}（全 ${rows.length} 件${skippedCount > 0 ? `／対象外 ${skippedCount} 行スキップ` : ""}）`}
                   </p>
                 </div>
               </div>
@@ -293,18 +336,14 @@ export default function CardCsvImportModal({
                   }}
                   onDragLeave={() => setIsDragging(false)}
                   onDrop={handleDrop}
-                  className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors ${
-                    isDragging
-                      ? "border-slate-500 bg-slate-50"
-                      : "border-slate-200 bg-slate-50/50 hover:border-slate-300"
-                  }`}
+                  className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors ${isDragging
+                    ? "border-slate-500 bg-slate-50"
+                    : "border-slate-200 bg-slate-50/50 hover:border-slate-300"
+                    }`}
                 >
                   <Upload size={28} className="text-slate-400" aria-hidden="true" />
                   <p className="mt-3 text-sm font-medium text-slate-800">
                     CSV ファイルをここにドラッグ＆ドロップ
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    UTF-8 / Shift_JIS を自動判別して読み込みます
                   </p>
                   <input
                     ref={fileInputRef}
@@ -325,6 +364,108 @@ export default function CardCsvImportModal({
                   </button>
                 </div>
               </div>
+            ) : step === "card" ? (
+              <>
+                <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                  <div className="mb-4 flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-xs">
+                    {cardType ? (
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${CARD_TYPE_BADGE[cardType].className}`}
+                      >
+                        {CARD_TYPE_BADGE[cardType].label} を検出
+                      </span>
+                    ) : null}
+                    <span className="text-slate-600">
+                      {fileName}（全 {rows.length} 件）
+                    </span>
+                  </div>
+
+                  <p className="mb-3 text-xs font-medium text-slate-700">
+                    この CSV の明細に紐づける所持カードを選択してください
+                  </p>
+
+                  {matchingActiveCards.length === 0 ? (
+                    <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-800">
+                      検出されたカード会社（{cardType ? CARD_TYPE_BADGE[cardType].label : ""}）に一致する有効な所持カードが登録されていません。
+                      家計簿画面上部の「カード管理」から追加できます。このまま「カード未指定」で進むことも可能です。
+                    </div>
+                  ) : null}
+
+                  <div className="space-y-2" role="radiogroup" aria-label="利用カードの選択">
+                    {matchingActiveCards.map((card) => {
+                      const isSelected = selectedCardId === card.id;
+                      return (
+                        <label
+                          key={card.id}
+                          className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition-colors ${isSelected
+                            ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900"
+                            : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
+                            }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <input
+                              type="radio"
+                              name="csv-payment-card"
+                              checked={isSelected}
+                              onChange={() => setSelectedCardId(card.id)}
+                              className="h-4 w-4 border-slate-300 text-slate-900 focus:ring-slate-500"
+                            />
+                            <CreditCard size={16} className="text-slate-500" aria-hidden="true" />
+                            <span className="font-medium text-slate-900">{card.name}</span>
+                          </div>
+                          {cardType ? (
+                            <span
+                              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${CARD_TYPE_BADGE[cardType].className}`}
+                            >
+                              {CARD_TYPE_BADGE[cardType].label}
+                            </span>
+                          ) : null}
+                        </label>
+                      );
+                    })}
+
+                    <label
+                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition-colors ${selectedCardId === null
+                        ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900"
+                        : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
+                        }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="radio"
+                          name="csv-payment-card"
+                          checked={selectedCardId === null}
+                          onChange={() => setSelectedCardId(null)}
+                          className="h-4 w-4 border-slate-300 text-slate-900 focus:ring-slate-500"
+                        />
+                        <span className="font-medium text-slate-700">カード未指定で進む</span>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Step 2 フッター */}
+                <div className="flex items-center justify-between gap-2.5 border-t border-slate-200 bg-white px-6 py-3.5">
+                  <button
+                    type="button"
+                    onClick={resetModalState}
+                    disabled={pending}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <RotateCcw size={12} aria-hidden="true" />
+                    ファイル再選択
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStep("preview")}
+                    disabled={pending}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    次へ
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              </>
             ) : (
               <>
                 {/* サマリーバー */}
@@ -332,9 +473,11 @@ export default function CardCsvImportModal({
                   <div className="flex flex-wrap items-center gap-3">
                     {cardType ? (
                       <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${CARD_TYPE_BADGE[cardType].className}`}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${CARD_TYPE_BADGE[cardType].className}`}
                       >
-                        {CARD_TYPE_BADGE[cardType].label}
+                        <span>{CARD_TYPE_BADGE[cardType].label}</span>
+                        <span className="opacity-60">/</span>
+                        <span>{selectedCard ? selectedCard.name : "カード未指定"}</span>
                       </span>
                     ) : null}
                     <span className="font-medium text-slate-700">
@@ -351,6 +494,15 @@ export default function CardCsvImportModal({
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setStep("card")}
+                      disabled={pending}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      <ArrowLeft size={12} aria-hidden="true" />
+                      カード変更
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleSelectAllImportable(!allImportableSelected)}
@@ -422,9 +574,8 @@ export default function CardCsvImportModal({
                               />
                             </td>
                             <td
-                              className={`py-2.5 pr-3 text-right font-semibold tabular-nums ${
-                                isNegative ? "text-slate-400" : "text-slate-900"
-                              }`}
+                              className={`py-2.5 pr-3 text-right font-semibold tabular-nums ${isNegative ? "text-slate-400" : "text-slate-900"
+                                }`}
                             >
                               {formatYen(row.amount)}
                             </td>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { Check, Pencil, Plus, Repeat, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { Check, CreditCard, Pencil, Plus, Repeat, Trash2, X } from "lucide-react";
 import {
   createRecurringExpenseAction,
   deleteRecurringExpenseAction,
@@ -18,13 +18,17 @@ import {
   MAX_RECURRING_TITLE_LENGTH,
   MIN_DAY_OF_MONTH,
   MIN_MONTH_OF_YEAR,
+  PAYMENT_METHODS,
+  PAYMENT_METHOD_LABELS,
   calculateEffectiveMonthlyTotal,
   formatYen,
   getCategoryStyle,
   toMonthlyEquivalent,
+  type PaymentMethod,
   type RecurringFrequency,
 } from "@/lib/finance-constants";
 import { isImeComposing } from "@/lib/imeGuard";
+import type { PaymentCardRecord } from "@/lib/paymentCards";
 
 const MONTH_OPTIONS = Array.from(
   { length: MAX_MONTH_OF_YEAR - MIN_MONTH_OF_YEAR + 1 },
@@ -35,12 +39,14 @@ interface RecurringExpenseManagerProps {
   items: RecurringExpenseRecord[];
   expenseGroups: CategoryGroupWithCategories[];
   expenseColorMap: Record<string, string>;
+  paymentCards: PaymentCardRecord[];
 }
 
 export default function RecurringExpenseManager({
   items,
   expenseGroups,
   expenseColorMap,
+  paymentCards,
 }: RecurringExpenseManagerProps) {
   const nonEmptyGroups = expenseGroups.filter((g) => g.categories.length > 0);
   const allExpenseNames = nonEmptyGroups.flatMap((g) => g.categories.map((c) => c.name));
@@ -56,6 +62,8 @@ export default function RecurringExpenseManager({
   const [frequency, setFrequency] = useState<RecurringFrequency>("monthly");
   const [monthOfYear, setMonthOfYear] = useState("1");
   const [dayOfMonth, setDayOfMonth] = useState("1");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("");
+  const [paymentCardId, setPaymentCardId] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -65,8 +73,26 @@ export default function RecurringExpenseManager({
   const [editFrequency, setEditFrequency] = useState<RecurringFrequency>("monthly");
   const [editMonthOfYear, setEditMonthOfYear] = useState("1");
   const [editDay, setEditDay] = useState("1");
+  const [editPaymentMethod, setEditPaymentMethod] = useState<PaymentMethod | "">("");
+  const [editPaymentCardId, setEditPaymentCardId] = useState("");
 
   const [pending, startTransition] = useTransition();
+
+  const cardById = useMemo(() => {
+    const map = new Map<number, PaymentCardRecord>();
+    for (const card of paymentCards) {
+      map.set(card.id, card);
+    }
+    return map;
+  }, [paymentCards]);
+
+  const activeCards = useMemo(
+    () => paymentCards.filter((card) => card.isActive),
+    [paymentCards],
+  );
+  const effectiveCreateCardId = activeCards.some((c) => String(c.id) === paymentCardId)
+    ? paymentCardId
+    : "";
 
   const effectiveCreateCategory = allExpenseNames.includes(category)
     ? category
@@ -109,6 +135,12 @@ export default function RecurringExpenseManager({
       formData.set("monthOfYear", monthOfYear);
     }
     formData.set("dayOfMonth", dayOfMonth);
+    if (paymentMethod) {
+      formData.set("paymentMethod", paymentMethod);
+      if (paymentMethod === "credit_card" && effectiveCreateCardId) {
+        formData.set("paymentCardId", effectiveCreateCardId);
+      }
+    }
 
     startTransition(async () => {
       const res = await createRecurringExpenseAction(
@@ -124,6 +156,8 @@ export default function RecurringExpenseManager({
       setFrequency("monthly");
       setMonthOfYear("1");
       setDayOfMonth("1");
+      setPaymentMethod("");
+      setPaymentCardId("");
     });
   };
 
@@ -135,6 +169,8 @@ export default function RecurringExpenseManager({
     setEditFrequency(item.frequency);
     setEditMonthOfYear(String(item.monthOfYear ?? 1));
     setEditDay(String(item.dayOfMonth));
+    setEditPaymentMethod(item.paymentMethod ?? "");
+    setEditPaymentCardId(item.paymentCardId !== null ? String(item.paymentCardId) : "");
     setError(null);
   };
 
@@ -166,6 +202,13 @@ export default function RecurringExpenseManager({
       return;
     }
 
+    const nextPaymentMethod: PaymentMethod | null =
+      editPaymentMethod !== "" ? editPaymentMethod : null;
+    const nextPaymentCardId: number | null =
+      nextPaymentMethod === "credit_card" && editPaymentCardId !== ""
+        ? Number.parseInt(editPaymentCardId, 10)
+        : null;
+
     setError(null);
     startTransition(async () => {
       const res = await updateRecurringExpenseAction(item.id, {
@@ -175,6 +218,8 @@ export default function RecurringExpenseManager({
         frequency: editFrequency,
         monthOfYear: editFrequency === "yearly" ? parsedMonth : null,
         dayOfMonth: parsedDay,
+        paymentMethod: nextPaymentMethod,
+        paymentCardId: nextPaymentCardId,
         isActive: item.isActive,
       });
       if (!res.ok) {
@@ -341,6 +386,42 @@ export default function RecurringExpenseManager({
                       />
                       <span className="shrink-0 text-xs text-slate-500">日</span>
                     </div>
+
+                    <select
+                      value={paymentMethod}
+                      onChange={(e) => {
+                        const next = e.target.value as PaymentMethod | "";
+                        setPaymentMethod(next);
+                        if (next !== "credit_card") {
+                          setPaymentCardId("");
+                        }
+                      }}
+                      aria-label="固定費の支払い方法"
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+                    >
+                      <option value="">支払い方法: 未指定</option>
+                      {PAYMENT_METHODS.map((method) => (
+                        <option key={method} value={method}>
+                          {PAYMENT_METHOD_LABELS[method]}
+                        </option>
+                      ))}
+                    </select>
+
+                    {paymentMethod === "credit_card" ? (
+                      <select
+                        value={effectiveCreateCardId}
+                        onChange={(e) => setPaymentCardId(e.target.value)}
+                        aria-label="固定費の利用カード"
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+                      >
+                        <option value="">カード未指定</option>
+                        {activeCards.map((card) => (
+                          <option key={card.id} value={String(card.id)}>
+                            {card.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
                   </div>
 
                   <button
@@ -371,6 +452,13 @@ export default function RecurringExpenseManager({
                     const style = getCategoryStyle(item.category, expenseColorMap);
 
                     if (isEditing) {
+                      const currentLinkedCard =
+                        item.paymentCardId !== null ? cardById.get(item.paymentCardId) : undefined;
+                      const editCardOptions =
+                        currentLinkedCard && !currentLinkedCard.isActive
+                          ? [...activeCards, currentLinkedCard]
+                          : activeCards;
+
                       return (
                         <div
                           key={item.id}
@@ -452,6 +540,42 @@ export default function RecurringExpenseManager({
                                 className="w-14 rounded-md border border-slate-300 bg-white px-1.5 py-1 text-center text-xs text-slate-900"
                               />
                               <span className="text-xs text-slate-500">日</span>
+
+                              <select
+                                value={editPaymentMethod}
+                                onChange={(e) => {
+                                  const next = e.target.value as PaymentMethod | "";
+                                  setEditPaymentMethod(next);
+                                  if (next !== "credit_card") {
+                                    setEditPaymentCardId("");
+                                  }
+                                }}
+                                aria-label="支払い方法"
+                                className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+                              >
+                                <option value="">支払い方法: 未指定</option>
+                                {PAYMENT_METHODS.map((method) => (
+                                  <option key={method} value={method}>
+                                    {PAYMENT_METHOD_LABELS[method]}
+                                  </option>
+                                ))}
+                              </select>
+
+                              {editPaymentMethod === "credit_card" ? (
+                                <select
+                                  value={editPaymentCardId}
+                                  onChange={(e) => setEditPaymentCardId(e.target.value)}
+                                  aria-label="利用カード"
+                                  className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+                                >
+                                  <option value="">カード未指定</option>
+                                  {editCardOptions.map((card) => (
+                                    <option key={card.id} value={String(card.id)}>
+                                      {card.isActive ? card.name : `${card.name}（停止中）`}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : null}
                             </div>
 
                             <div className="flex items-center justify-end gap-1">
@@ -485,6 +609,13 @@ export default function RecurringExpenseManager({
                       item.frequency === "yearly" && item.monthOfYear !== null
                         ? `毎年 ${item.monthOfYear}月 ${item.dayOfMonth}日`
                         : `毎月 ${item.dayOfMonth}日`;
+                    const linkedCard =
+                      item.paymentCardId !== null ? cardById.get(item.paymentCardId) : undefined;
+                    const paymentBadgeLabel = item.paymentMethod
+                      ? item.paymentMethod === "credit_card" && linkedCard
+                        ? linkedCard.name
+                        : PAYMENT_METHOD_LABELS[item.paymentMethod]
+                      : null;
 
                     return (
                       <div
@@ -501,6 +632,14 @@ export default function RecurringExpenseManager({
                             {item.category}
                           </span>
                           <span className="text-xs text-slate-500">{scheduleLabel}</span>
+                          {paymentBadgeLabel ? (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200">
+                              {item.paymentMethod === "credit_card" ? (
+                                <CreditCard size={11} className="text-slate-400" aria-hidden="true" />
+                              ) : null}
+                              {paymentBadgeLabel}
+                            </span>
+                          ) : null}
                         </div>
 
                         <div className="flex items-center gap-3">

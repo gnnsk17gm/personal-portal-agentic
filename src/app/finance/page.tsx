@@ -4,6 +4,7 @@ import CardCsvImportModal from "@/components/finance/CardCsvImportModal";
 import CategoryBreakdown from "@/components/finance/CategoryBreakdown";
 import CategoryManageModal from "@/components/finance/CategoryManageModal";
 import FinanceSummaryCards from "@/components/finance/FinanceSummaryCards";
+import PaymentCardManageModal from "@/components/finance/PaymentCardManageModal";
 import QuickTransactionForm from "@/components/finance/QuickTransactionForm";
 import RecurringExpenseManager from "@/components/finance/RecurringExpenseManager";
 import TransactionList from "@/components/finance/TransactionList";
@@ -95,13 +96,18 @@ export default async function FinancePage({
             items={overview.recurringList}
             expenseGroups={overview.categoryCatalog.expenseGroups}
             expenseColorMap={overview.categoryCatalog.expenseColorMap}
+            paymentCards={overview.paymentCards}
           />
 
           {/* カード利用明細 CSV インポートボタン */}
           <CardCsvImportModal
             currentMonth={month}
             expenseGroups={overview.categoryCatalog.expenseGroups}
+            paymentCards={overview.paymentCards}
           />
+
+          {/* 所持カードマスタ管理モーダルボタン */}
+          <PaymentCardManageModal cards={overview.paymentCards} />
 
           {/* カテゴリグループ・カテゴリ管理モーダルボタン */}
           <CategoryManageModal
@@ -121,6 +127,7 @@ export default async function FinancePage({
           yesterdayDate={yesterdayDate}
           expenseGroups={overview.categoryCatalog.expenseGroups}
           incomeGroups={overview.categoryCatalog.incomeGroups}
+          paymentCards={overview.paymentCards}
         />
         <CategoryBreakdown
           month={month}
@@ -141,6 +148,7 @@ export default async function FinancePage({
         incomeGroups={overview.categoryCatalog.incomeGroups}
         expenseColorMap={overview.categoryCatalog.expenseColorMap}
         incomeColorMap={overview.categoryCatalog.incomeColorMap}
+        paymentCards={overview.paymentCards}
       />
     </div>
   );

@@ -36,6 +36,16 @@ export const agentSteps = sqliteTable('agent_steps', {
   createdAt: text('created_at').notNull(),
 });
 
+export const paymentCards = sqliteTable('payment_cards', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  issuer: text('issuer', { enum: ['amex', 'rakuten', 'other'] }).notNull(),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
 export const recurringExpenses = sqliteTable('recurring_expenses', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   title: text('title').notNull(),
@@ -46,6 +56,12 @@ export const recurringExpenses = sqliteTable('recurring_expenses', {
     .default('monthly'),
   monthOfYear: integer('month_of_year'),
   dayOfMonth: integer('day_of_month').notNull(),
+  paymentMethod: text('payment_method', {
+    enum: ['cash', 'credit_card', 'e_money', 'bank_transfer'],
+  }),
+  paymentCardId: integer('payment_card_id').references(() => paymentCards.id, {
+    onDelete: 'set null',
+  }),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
@@ -60,6 +76,12 @@ export const financeTransactions = sqliteTable(
     category: text('category').notNull(),
     date: text('date').notNull(),
     note: text('note').notNull().default(''),
+    paymentMethod: text('payment_method', {
+      enum: ['cash', 'credit_card', 'e_money', 'bank_transfer'],
+    }),
+    paymentCardId: integer('payment_card_id').references(() => paymentCards.id, {
+      onDelete: 'set null',
+    }),
     recurringId: integer('recurring_id').references(() => recurringExpenses.id, {
       onDelete: 'set null',
     }),

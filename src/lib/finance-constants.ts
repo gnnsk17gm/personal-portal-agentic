@@ -4,6 +4,25 @@ export type TransactionType = (typeof TRANSACTION_TYPES)[number];
 export const RECURRING_FREQUENCIES = ['monthly', 'yearly'] as const;
 export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
 
+export const PAYMENT_METHODS = ['credit_card', 'cash', 'e_money', 'bank_transfer'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  credit_card: 'クレジットカード',
+  cash: '現金',
+  e_money: '電子マネー・QR',
+  bank_transfer: '銀行振込・口座振替',
+};
+
+export const CARD_ISSUERS = ['amex', 'rakuten', 'other'] as const;
+export type CardIssuer = (typeof CARD_ISSUERS)[number];
+
+export const CARD_ISSUER_LABELS: Record<CardIssuer, string> = {
+  amex: 'AMEX',
+  rakuten: '楽天カード',
+  other: 'その他',
+};
+
 export const EXPENSE_CATEGORIES = [
   '食費',
   '日用品',
@@ -31,6 +50,7 @@ export const MAX_NOTE_LENGTH = 100;
 export const MAX_RECURRING_TITLE_LENGTH = 60;
 export const MAX_CATEGORY_GROUP_NAME_LENGTH = 30;
 export const MAX_CATEGORY_NAME_LENGTH = 30;
+export const MAX_PAYMENT_CARD_NAME_LENGTH = 50;
 export const MIN_TRANSACTION_AMOUNT = 1;
 export const MAX_FINANCE_AMOUNT = 100_000_000;
 export const MIN_DAY_OF_MONTH = 1;
@@ -245,6 +265,14 @@ export function isValidRecurringFrequency(value: string): value is RecurringFreq
 
 export function isValidCategoryColorKey(value: string): value is CategoryColorKey {
   return (CATEGORY_COLOR_KEYS as readonly string[]).includes(value);
+}
+
+export function isValidPaymentMethod(value: string): value is PaymentMethod {
+  return (PAYMENT_METHODS as readonly string[]).includes(value);
+}
+
+export function isValidCardIssuer(value: string): value is CardIssuer {
+  return (CARD_ISSUERS as readonly string[]).includes(value);
 }
 
 export function getCategoriesForType(type: TransactionType): readonly string[] {

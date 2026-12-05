@@ -22,6 +22,7 @@ import {
   updateTransaction,
   upsertMonthlyBudget,
 } from '@/lib/finance';
+import { createPaymentCard } from '@/lib/paymentCards';
 
 describe('finance domain logic', () => {
   let db: AppDb;
@@ -588,6 +589,148 @@ describe('finance domain logic', () => {
         ),
       ).toThrow();
       expect(listTransactionsByMonth('2026-12', db)).toHaveLength(0);
+    });
+  });
+
+  describe('支払い方法および所持カード連携（Spec 027）', () => {
+    it('収支明細の paymentMethod と paymentCardId を保存・更新でき、クレカ以外では paymentCardId が null になる', () => {
+      const card = createPaymentCard({ name: 'アメックスゴールドプリファード', issuer: 'amex' }, db);
+
+      // クレジットカード + カードID指定
+      const tx1 = createTransaction(
+        {
+          type: 'expense',
+          amount: 3200,
+          category: '食費',
+          date: '2026-12-03',
+          note: 'スーパー',
+          paymentMethod: 'credit_card',
+          paymentCardId: card.id,
+        },
+        db,
+      );
+      expect(tx1.paymentMethod).toBe('credit_card');
+      expect(tx1.paymentCardId).toBe(card.id);
+
+      // クレジットカード以外（現金）を指定した場合は paymentCardId を渡しても null に正規化
+      const tx2 = createTransaction(
+        {
+          type: 'expense',
+          amount: 500,
+          category: '食費',
+          date: '2026-12-04',
+          note: '自販機',
+          paymentMethod: 'cash',
+          paymentCardId: card.id,
+        },
+        db,
+      );
+      expect(tx2.paymentMethod).toBe('cash');
+      expect(tx2.paymentCardId).toBeNull();
+
+      // 収入は paymentMethod / paymentCardId ともに null
+      const incomeTx = createTransaction(
+        {
+          type: 'income',
+          amount: 300000,
+          category: '給与',
+          date: '2026-12-05',
+          paymentMethod: 'bank_transfer',
+          paymentCardId: card.id,
+        },
+        db,
+      );
+      expect(incomeTx.paymentMethod).toBeNull();
+      expect(incomeTx.paymentCardId).toBeNull();
+
+      // 更新でクレジットカード → 電子マネーへ変更すると paymentCardId が null になる
+      const updated = updateTransaction(
+        tx1.id,
+        {
+          amount: 3200,
+          category: '食費',
+          date: '2026-12-03',
+          note: 'スーパー',
+          paymentMethod: 'e_money',
+          paymentCardId: card.id,
+        },
+        db,
+      );
+      expect(updated?.paymentMethod).toBe('e_money');
+      expect(updated?.paymentCardId).toBeNull();
+
+      // 存在しないカード ID をクレジットカードで指定するとエラー
+      expect(() =>
+        createTransaction(
+          {
+            type: 'expense',
+            amount: 1000,
+            category: '食費',
+            date: '2026-12-06',
+            paymentMethod: 'credit_card',
+            paymentCardId: 99999,
+          },
+          db,
+        ),
+      ).toThrow();
+    });
+
+    it('固定費に紐づけた支払い方法とカードIDが当月スナップショット生成時に引き継がれる', () => {
+      const card = createPaymentCard({ name: 'ANAアメックスゴールド', issuer: 'amex' }, db);
+
+      const recurring = createRecurringExpense(
+        {
+          title: 'クラウドストレージ',
+          amount: 1300,
+          category: '住居・光熱通信',
+          dayOfMonth: 5,
+          paymentMethod: 'credit_card',
+          paymentCardId: card.id,
+        },
+        db,
+      );
+      expect(recurring.paymentMethod).toBe('credit_card');
+      expect(recurring.paymentCardId).toBe(card.id);
+
+      const generatedCount = ensureRecurringTransactionsForMonth(
+        '2026-12',
+        { currentMonth: '2026-12' },
+        db,
+      );
+      expect(generatedCount).toBe(1);
+
+      const txs = listTransactionsByMonth('2026-12', db);
+      expect(txs).toHaveLength(1);
+      expect(txs[0].paymentMethod).toBe('credit_card');
+      expect(txs[0].paymentCardId).toBe(card.id);
+    });
+
+    it('bulkCreateTransactions で指定した paymentMethod と paymentCardId が全件に付与される', () => {
+      const card = createPaymentCard({ name: '楽天カード', issuer: 'rakuten' }, db);
+
+      const inserted = bulkCreateTransactions(
+        [
+          { date: '2026-12-01', amount: 2400, category: '食費', note: '楽天市場' },
+          { date: '2026-12-02', amount: 980, category: '日用品', note: 'ドラッグストア' },
+        ],
+        db,
+        { paymentMethod: 'credit_card', paymentCardId: card.id },
+      );
+
+      expect(inserted).toHaveLength(2);
+      for (const tx of inserted) {
+        expect(tx.paymentMethod).toBe('credit_card');
+        expect(tx.paymentCardId).toBe(card.id);
+      }
+
+      // カード未指定（paymentCardId: null）でも credit_card として登録可能
+      const insertedNoCard = bulkCreateTransactions(
+        [{ date: '2026-12-03', amount: 1500, category: '食費', note: 'カフェ' }],
+        db,
+        { paymentMethod: 'credit_card', paymentCardId: null },
+      );
+      expect(insertedNoCard[0].paymentMethod).toBe('credit_card');
+      expect(insertedNoCard[0].paymentCardId).toBeNull();
     });
   });
 });

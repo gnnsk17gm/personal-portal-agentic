@@ -20,8 +20,10 @@ import {
   MIN_DAY_OF_MONTH,
   MIN_MONTH_OF_YEAR,
   MIN_TRANSACTION_AMOUNT,
+  isValidPaymentMethod,
   isValidRecurringFrequency,
   isValidTransactionType,
+  type PaymentMethod,
   type RecurringFrequency,
   type TransactionType,
 } from '@/lib/finance-constants';
@@ -31,6 +33,7 @@ import {
   isCategoryRegisteredForType,
   listCategoryNamesByType,
 } from '@/lib/financeCategories';
+import { getPaymentCardById, listPaymentCards } from '@/lib/paymentCards';
 
 export type FinanceTransactionRecord = typeof financeTransactions.$inferSelect;
 export type RecurringExpenseRecord = typeof recurringExpenses.$inferSelect;
@@ -69,6 +72,8 @@ export interface CreateTransactionInput {
   category: string;
   date: string;
   note?: string;
+  paymentMethod?: PaymentMethod | null;
+  paymentCardId?: number | null;
 }
 
 export interface UpdateTransactionInput {
@@ -77,6 +82,8 @@ export interface UpdateTransactionInput {
   category: string;
   date: string;
   note?: string;
+  paymentMethod?: PaymentMethod | null;
+  paymentCardId?: number | null;
 }
 
 export interface CreateRecurringExpenseInput {
@@ -86,6 +93,8 @@ export interface CreateRecurringExpenseInput {
   frequency?: RecurringFrequency;
   monthOfYear?: number | null;
   dayOfMonth: number;
+  paymentMethod?: PaymentMethod | null;
+  paymentCardId?: number | null;
   isActive?: boolean;
 }
 
@@ -96,6 +105,8 @@ export interface UpdateRecurringExpenseInput {
   frequency?: RecurringFrequency;
   monthOfYear?: number | null;
   dayOfMonth: number;
+  paymentMethod?: PaymentMethod | null;
+  paymentCardId?: number | null;
   isActive?: boolean;
 }
 
@@ -207,6 +218,37 @@ function validateRecurringSchedule(
   return { frequency, monthOfYear: rawMonthOfYear };
 }
 
+function resolvePaymentFields(
+  type: TransactionType,
+  rawPaymentMethod: PaymentMethod | string | null | undefined,
+  rawPaymentCardId: number | null | undefined,
+  db: AppDb,
+): { paymentMethod: PaymentMethod | null; paymentCardId: number | null } {
+  if (type === 'income') {
+    return { paymentMethod: null, paymentCardId: null };
+  }
+  if (rawPaymentMethod === null || rawPaymentMethod === undefined || rawPaymentMethod === '') {
+    return { paymentMethod: null, paymentCardId: null };
+  }
+  if (!isValidPaymentMethod(rawPaymentMethod)) {
+    throw new Error('支払い方法が不正です');
+  }
+  if (rawPaymentMethod !== 'credit_card') {
+    return { paymentMethod: rawPaymentMethod, paymentCardId: null };
+  }
+  if (rawPaymentCardId === null || rawPaymentCardId === undefined) {
+    return { paymentMethod: 'credit_card', paymentCardId: null };
+  }
+  if (!Number.isInteger(rawPaymentCardId) || rawPaymentCardId <= 0) {
+    throw new Error('選択されたカードが不正です');
+  }
+  const card = getPaymentCardById(rawPaymentCardId, db);
+  if (!card) {
+    throw new Error('選択されたカードが存在しません');
+  }
+  return { paymentMethod: 'credit_card', paymentCardId: card.id };
+}
+
 export {
   calculateEffectiveMonthlyTotal,
   toMonthlyEquivalent,
@@ -242,6 +284,12 @@ export function createTransaction(
     throw new Error('日付の形式が不正です（YYYY-MM-DD）');
   }
   const note = validateNote(input.note);
+  const { paymentMethod, paymentCardId } = resolvePaymentFields(
+    input.type,
+    input.paymentMethod,
+    input.paymentCardId,
+    db,
+  );
 
   return db
     .insert(financeTransactions)
@@ -251,6 +299,8 @@ export function createTransaction(
       category: input.category,
       date: input.date,
       note,
+      paymentMethod,
+      paymentCardId,
       recurringId: null,
       billingMonth: null,
       createdAt: new Date().toISOString(),
@@ -285,6 +335,17 @@ export function updateTransaction(
   }
   const note = validateNote(input.note);
 
+  const rawNextPaymentMethod =
+    input.paymentMethod !== undefined ? input.paymentMethod : existing.paymentMethod;
+  const rawNextPaymentCardId =
+    input.paymentCardId !== undefined ? input.paymentCardId : existing.paymentCardId;
+  const { paymentMethod, paymentCardId } = resolvePaymentFields(
+    nextType,
+    rawNextPaymentMethod,
+    rawNextPaymentCardId,
+    db,
+  );
+
   return db
     .update(financeTransactions)
     .set({
@@ -293,6 +354,8 @@ export function updateTransaction(
       category: input.category,
       date: input.date,
       note,
+      paymentMethod,
+      paymentCardId,
     })
     .where(eq(financeTransactions.id, id))
     .returning()
@@ -410,6 +473,12 @@ export function createRecurringExpense(
   }
   const { frequency, monthOfYear } = validateRecurringSchedule(input.frequency, input.monthOfYear);
   const dayOfMonth = validateDayOfMonth(input.dayOfMonth);
+  const { paymentMethod, paymentCardId } = resolvePaymentFields(
+    'expense',
+    input.paymentMethod,
+    input.paymentCardId,
+    db,
+  );
   const now = new Date().toISOString();
 
   return db
@@ -421,6 +490,8 @@ export function createRecurringExpense(
       frequency,
       monthOfYear,
       dayOfMonth,
+      paymentMethod,
+      paymentCardId,
       isActive: input.isActive ?? true,
       createdAt: now,
       updatedAt: now,
@@ -452,6 +523,16 @@ export function updateRecurringExpense(
     input.monthOfYear !== undefined ? input.monthOfYear : existing.monthOfYear;
   const { frequency, monthOfYear } = validateRecurringSchedule(nextFrequency, nextMonthInput);
   const dayOfMonth = validateDayOfMonth(input.dayOfMonth);
+  const rawNextPaymentMethod =
+    input.paymentMethod !== undefined ? input.paymentMethod : existing.paymentMethod;
+  const rawNextPaymentCardId =
+    input.paymentCardId !== undefined ? input.paymentCardId : existing.paymentCardId;
+  const { paymentMethod, paymentCardId } = resolvePaymentFields(
+    'expense',
+    rawNextPaymentMethod,
+    rawNextPaymentCardId,
+    db,
+  );
 
   return db
     .update(recurringExpenses)
@@ -462,6 +543,8 @@ export function updateRecurringExpense(
       frequency,
       monthOfYear,
       dayOfMonth,
+      paymentMethod,
+      paymentCardId,
       isActive: input.isActive ?? existing.isActive,
       updatedAt: new Date().toISOString(),
     })
@@ -589,6 +672,8 @@ export function ensureRecurringTransactionsForMonth(
           category: item.category,
           date: `${targetMonth}-${day}`,
           note: item.title,
+          paymentMethod: item.paymentMethod ?? null,
+          paymentCardId: item.paymentCardId ?? null,
           recurringId: item.id,
           billingMonth: targetMonth,
           createdAt,
@@ -706,6 +791,7 @@ export function getMonthlyFinanceOverview(month: string, db: AppDb = getDb()) {
   const categoryCatalog = getFinanceCategoryCatalog(db);
   const groupBreakdown = calculateGroupBreakdown(transactions, categoryCatalog.expenseGroups);
   const recurringList = listRecurringExpenses(db);
+  const paymentCardList = listPaymentCards(db);
 
   return {
     month,
@@ -717,6 +803,7 @@ export function getMonthlyFinanceOverview(month: string, db: AppDb = getDb()) {
     groupBreakdown,
     categoryCatalog,
     recurringList,
+    paymentCards: paymentCardList,
   };
 }
 
@@ -906,6 +993,11 @@ export function classifyAmexImportRows(
   });
 }
 
+export interface BulkCreateTransactionsOptions {
+  paymentMethod?: PaymentMethod | null;
+  paymentCardId?: number | null;
+}
+
 /**
  * 複数の支出明細を SQLite トランザクション内で一括登録する。
  * 1 件でもバリデーションエラーがある場合は全件ロールバックする。
@@ -913,8 +1005,16 @@ export function classifyAmexImportRows(
 export function bulkCreateTransactions(
   items: readonly BulkCreateTransactionItem[],
   db: AppDb = getDb(),
+  options?: BulkCreateTransactionsOptions,
 ): FinanceTransactionRecord[] {
   if (items.length === 0) return [];
+
+  const { paymentMethod, paymentCardId } = resolvePaymentFields(
+    'expense',
+    options?.paymentMethod,
+    options?.paymentCardId,
+    db,
+  );
 
   const validExpenseSet = new Set(listCategoryNamesByType('expense', db));
   const createdAt = new Date().toISOString();
@@ -933,6 +1033,8 @@ export function bulkCreateTransactions(
       category: item.category,
       date: item.date,
       note,
+      paymentMethod,
+      paymentCardId,
       recurringId: null,
       billingMonth: null,
       createdAt,
