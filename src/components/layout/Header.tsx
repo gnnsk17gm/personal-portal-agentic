@@ -29,10 +29,24 @@ function formatToday(): string {
   }).format(new Date());
 }
 
+function resolvePageTitle(pathname: string, titles: Record<string, string>): string {
+  if (titles[pathname]) {
+    return titles[pathname];
+  }
+
+  for (const [prefix, label] of Object.entries(titles)) {
+    if (prefix !== "/" && pathname.startsWith(`${prefix}/`)) {
+      return label;
+    }
+  }
+
+  return "Personal Portal";
+}
+
 export default function Header({ mode = DEFAULT_PORTAL_MODE }: { mode?: PortalMode }) {
   const pathname = usePathname();
   const titles = mode === "portfolio" ? PORTFOLIO_PAGE_TITLES : STANDARD_PAGE_TITLES;
-  const title = titles[pathname] ?? "Personal Portal";
+  const title = resolvePageTitle(pathname, titles);
 
   return (
     <header className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-6">
