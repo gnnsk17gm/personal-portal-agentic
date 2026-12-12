@@ -9,6 +9,7 @@
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:seed": "node src/db/runSeed.ts",
+    "batch:gas-forecast": "tsx scripts/fetch-gas-forecast.ts",
     "test": "vitest",
     "test:run": "vitest run",
     "verify": "bash .antigravity/hooks/verify-all.sh"
@@ -34,6 +35,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.0.5"
   }

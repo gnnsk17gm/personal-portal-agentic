@@ -1,4 +1,10 @@
-export type DashboardTileId = 'tasks' | 'notes' | 'schedule' | 'memo_pad' | 'finance';
+export type DashboardTileId =
+  | 'tasks'
+  | 'notes'
+  | 'schedule'
+  | 'memo_pad'
+  | 'finance'
+  | 'gas-forecast';
 
 export interface DashboardTileDefinition {
   id: DashboardTileId;
@@ -41,6 +47,12 @@ export const TILE_REGISTRY: readonly DashboardTileDefinition[] = [
     title: 'Finance',
     description: '今月の支出・予算残り・カテゴリ内訳',
     href: '/finance',
+  },
+  {
+    id: 'gas-forecast',
+    title: 'ガソリン予報',
+    description: 'お気に入り店舗の本日目安価格・来週昇降予測・3油種比較',
+    href: '/gas-forecast',
   },
 ] as const;
 

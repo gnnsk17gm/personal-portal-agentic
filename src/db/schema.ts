@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { sqliteTable, text, integer, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, real, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core';
 
 export const tasks = sqliteTable('tasks', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -157,4 +157,56 @@ export const categoryRules = sqliteTable(
   (table) => [
     uniqueIndex('category_rules_keyword_nocase_uidx').on(sql`${table.keyword} COLLATE NOCASE`),
   ],
+);
+
+export const gasFavoriteStations = sqliteTable('gas_favorite_stations', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  brand: text('brand').notNull(),
+  stationName: text('station_name').notNull(),
+  area: text('area').notNull().default(''),
+  primaryFuel: text('primary_fuel', { enum: ['regular', 'high_octane', 'diesel'] })
+    .notNull()
+    .default('regular'),
+  isPrimary: integer('is_primary', { mode: 'boolean' }).notNull().default(false),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const gasStationPrices = sqliteTable(
+  'gas_station_prices',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    stationId: integer('station_id')
+      .notNull()
+      .references(() => gasFavoriteStations.id, { onDelete: 'cascade' }),
+    fetchedDate: text('fetched_date').notNull(),
+    regularPrice: real('regular_price'),
+    highOctanePrice: real('high_octane_price'),
+    dieselPrice: real('diesel_price'),
+    regularDiff: real('regular_diff'),
+    highOctaneDiff: real('high_octane_diff'),
+    dieselDiff: real('diesel_diff'),
+    sourceNote: text('source_note').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('gas_station_prices_station_date_uidx').on(table.stationId, table.fetchedDate),
+  ],
+);
+
+export const gasMarketForecasts = sqliteTable(
+  'gas_market_forecasts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    forecastDate: text('forecast_date').notNull(),
+    trend: text('trend', { enum: ['up', 'flat', 'down'] }).notNull(),
+    actionLabel: text('action_label').notNull(),
+    expectedDeltaYen: integer('expected_delta_yen').notNull(),
+    summary: text('summary').notNull(),
+    nationalRegularAvg: real('national_regular_avg'),
+    sourcesJson: text('sources_json').notNull().default('[]'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [uniqueIndex('gas_market_forecasts_date_uidx').on(table.forecastDate)],
 );

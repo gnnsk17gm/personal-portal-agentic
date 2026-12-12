@@ -1,10 +1,11 @@
-import { Calendar, ListChecks, NotebookPen, StickyNote, Wallet } from "lucide-react";
+import { Calendar, Fuel, ListChecks, NotebookPen, StickyNote, Wallet } from "lucide-react";
 import CaptureForm from "@/components/dashboard/CaptureForm";
 import { TileInteractiveArea } from "@/components/dashboard/DashboardTile";
 import EditableTileGrid, {
   type TileSlotItem,
 } from "@/components/dashboard/EditableTileGrid";
 import FinanceTileContent from "@/components/dashboard/FinanceTileContent";
+import GasForecastTile from "@/components/dashboard/GasForecastTile";
 import QuickScratchpad from "@/components/dashboard/QuickScratchpad";
 import TaskCheckbox from "@/components/dashboard/TaskCheckbox";
 import type { DashboardTileId } from "@/lib/dashboardTiles";
@@ -15,6 +16,7 @@ import {
   getMonthlyFinanceOverview,
 } from "@/lib/finance";
 import { buildFinanceTileSummary } from "@/lib/financeTileSummary";
+import { getGasTileSummary } from "@/lib/gasForecast";
 import { getRecentCaptures } from "@/services/captureService";
 import { getAllTasks } from "@/services/taskService";
 import type { TaskPreview } from "@/types/portal";
@@ -59,6 +61,8 @@ export default async function StandardHomeGrid() {
     summary: financeOverview.summary,
     categoryBreakdown: financeOverview.categoryBreakdown,
   });
+
+  const gasSummary = getGasTileSummary();
 
   const tileSlots: Record<DashboardTileId, TileSlotItem> = {
     tasks: {
@@ -199,6 +203,18 @@ export default async function StandardHomeGrid() {
           colorMap={financeOverview.categoryCatalog.expenseColorMap}
         />
       ),
+    },
+    "gas-forecast": {
+      id: "gas-forecast",
+      href: "/gas-forecast",
+      title: gasSummary.stationName,
+      icon: <Fuel size={18} className="shrink-0 text-indigo-600" aria-hidden="true" />,
+      badge: (
+        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 tabular-nums">
+          {gasSummary.updatedDateLabel}
+        </span>
+      ),
+      content: <GasForecastTile summary={gasSummary} />,
     },
   };
 

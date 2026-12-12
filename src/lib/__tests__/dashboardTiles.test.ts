@@ -24,6 +24,7 @@ describe('dashboardTiles', () => {
       'schedule',
       'memo_pad',
       'finance',
+      'gas-forecast',
     ]);
   });
 
@@ -141,19 +142,24 @@ describe('dashboardTiles', () => {
   });
 
   describe('getAvailableTilesToAdd', () => {
-    it('デフォルト4種配置時は memo_pad のみが追加候補になる', () => {
+    it('デフォルト4種配置時は memo_pad と gas-forecast が追加候補になる', () => {
       const available = getAvailableTilesToAdd(['tasks', 'notes', 'schedule', 'finance']);
-      expect(available.map((t) => t.id)).toEqual(['memo_pad']);
+      expect(available.map((t) => t.id)).toEqual(['memo_pad', 'gas-forecast']);
     });
 
-    it('既存の3種Cookie保存済みユーザーには memo_pad と finance が追加候補になる', () => {
+    it('既存の3種Cookie保存済みユーザーには memo_pad, finance, gas-forecast が追加候補になる', () => {
       const available = getAvailableTilesToAdd(['tasks', 'notes', 'schedule']);
-      expect(available.map((t) => t.id)).toEqual(['memo_pad', 'finance']);
+      expect(available.map((t) => t.id)).toEqual(['memo_pad', 'finance', 'gas-forecast']);
     });
 
     it('削除したタイルも追加候補に含まれる', () => {
       const available = getAvailableTilesToAdd(['tasks', 'schedule']);
-      expect(available.map((t) => t.id)).toEqual(['notes', 'memo_pad', 'finance']);
+      expect(available.map((t) => t.id)).toEqual([
+        'notes',
+        'memo_pad',
+        'finance',
+        'gas-forecast',
+      ]);
     });
 
     it('全タイル配置済みの場合は空配列を返す', () => {
@@ -163,6 +169,7 @@ describe('dashboardTiles', () => {
         'schedule',
         'memo_pad',
         'finance',
+        'gas-forecast',
       ]);
       expect(available).toEqual([]);
     });
