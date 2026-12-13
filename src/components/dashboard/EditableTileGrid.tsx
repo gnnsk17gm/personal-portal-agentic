@@ -42,7 +42,7 @@ interface EditableTileGridProps {
 }
 
 /**
- * 基本モードの3列正方形タイルグリッド。
+ * 基本モードのレスポンシブ正方形タイルグリッド（最大4列）。
  * - 通常モード: タイルを 500ms 長押しすることで編集モードへ移行。
  * - 編集モード: @dnd-kit/sortable によるリアルタイム並び替え、削除バッジ、追加スロット、リセット操作を提供し、背景余白クリックで終了。
  */
@@ -134,34 +134,35 @@ export default function EditableTileGrid({
       onClick={handleBackgroundClick}
       className={isEditing ? "min-h-[60vh] pb-12" : undefined}
     >
-      {!isEditing && tiles.length === 0 ? (
-        <div
-          data-tile-surface="true"
-          className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-16 text-center"
-        >
-          <p className="text-sm font-medium text-slate-700">表示中のタイルがありません</p>
-          <p className="mt-1 text-xs text-slate-400">
-            下のボタンから表示したいタイルを追加できます。
-          </p>
-          <button
-            type="button"
-            onClick={() => setIsEditing(true)}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-slate-800"
+      <div className="mx-auto max-w-7xl">
+        {!isEditing && tiles.length === 0 ? (
+          <div
+            data-tile-surface="true"
+            className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-16 text-center"
           >
-            <Plus size={14} aria-hidden="true" />
-            <span>タイルを追加する</span>
-          </button>
-        </div>
-      ) : (
-        <DndContext
-          id="dashboard-tile-dnd"
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
-          onDragCancel={handleDragCancel}
-        >
-          <SortableContext items={tiles} strategy={rectSortingStrategy}>
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <p className="text-sm font-medium text-slate-700">表示中のタイルがありません</p>
+            <p className="mt-1 text-xs text-slate-400">
+              下のボタンから表示したいタイルを追加できます。
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsEditing(true)}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-slate-800"
+            >
+              <Plus size={14} aria-hidden="true" />
+              <span>タイルを追加する</span>
+            </button>
+          </div>
+        ) : (
+          <DndContext
+            id="dashboard-tile-dnd"
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+            onDragCancel={handleDragCancel}
+          >
+            <SortableContext items={tiles} strategy={rectSortingStrategy}>
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {tiles.map((id, index) => {
                 const slot = tileSlots[id];
                 if (!slot) return null;
@@ -236,6 +237,7 @@ export default function EditableTileGrid({
           </SortableContext>
         </DndContext>
       )}
+      </div>
     </div>
   );
 }

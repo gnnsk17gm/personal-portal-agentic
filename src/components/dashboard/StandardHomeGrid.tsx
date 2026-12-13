@@ -190,13 +190,8 @@ export default async function StandardHomeGrid() {
     finance: {
       id: "finance",
       href: "/finance",
-      title: "Finance",
+      title: "家計簿",
       icon: <Wallet size={18} className="shrink-0 text-slate-700" aria-hidden="true" />,
-      badge: (
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 tabular-nums">
-          {financeSummary.month}
-        </span>
-      ),
       content: (
         <FinanceTileContent
           summary={financeSummary}
@@ -207,13 +202,8 @@ export default async function StandardHomeGrid() {
     "gas-forecast": {
       id: "gas-forecast",
       href: "/gas-forecast",
-      title: gasSummary.stationName,
+      title: "ガソリン予報",
       icon: <Fuel size={18} className="shrink-0 text-indigo-600" aria-hidden="true" />,
-      badge: (
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 tabular-nums">
-          {gasSummary.updatedDateLabel}
-        </span>
-      ),
       content: <GasForecastTile summary={gasSummary} />,
     },
   };

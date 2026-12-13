@@ -44,7 +44,7 @@ export const TILE_REGISTRY: readonly DashboardTileDefinition[] = [
   },
   {
     id: 'finance',
-    title: 'Finance',
+    title: '家計簿',
     description: '今月の支出・予算残り・カテゴリ内訳',
     href: '/finance',
   },

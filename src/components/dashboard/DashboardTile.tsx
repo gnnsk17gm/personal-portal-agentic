@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowUpRight, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { DashboardTileId } from "@/lib/dashboardTiles";
 import {
   LONG_PRESS_DELAY_MS,
@@ -196,18 +196,7 @@ export default function DashboardTile({
               </Link>
             )}
 
-            {!isEditing ? (
-              <div className="flex shrink-0 items-center gap-1.5">
-                {badge}
-                <ArrowUpRight
-                  size={16}
-                  className="text-slate-300 transition-colors group-hover:text-slate-500"
-                  aria-hidden="true"
-                />
-              </div>
-            ) : (
-              badge
-            )}
+            {badge}
           </div>
 
           <div
