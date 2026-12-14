@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type MouseEvent } from "react";
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useFinanceViewNavigation } from "@/components/finance/FinanceHorizontalViewport";
 import type { CategoryBreakdownItem } from "@/lib/finance";
 import type { GroupBreakdownItem } from "@/lib/financeCategories";
@@ -23,18 +23,9 @@ interface CategoryBreakdownProps {
   groupItems: GroupBreakdownItem[];
   colorMap: Record<string, string>;
   totalExpense: number;
-  selectedCategory: string | null;
 }
 
 type BreakdownMode = "category" | "group";
-
-function buildCategoryHref(month: string, category: string | null): string {
-  const params = new URLSearchParams({ month });
-  if (category) {
-    params.set("category", category);
-  }
-  return `/finance?${params.toString()}`;
-}
 
 const CHART_SIZE = 188;
 const BASE_STROKE_WIDTH = 26;
@@ -48,7 +39,6 @@ export default function CategoryBreakdown({
   groupItems,
   colorMap,
   totalExpense,
-  selectedCategory,
 }: CategoryBreakdownProps) {
   const router = useRouter();
   const viewNavigation = useFinanceViewNavigation();
@@ -75,7 +65,7 @@ export default function CategoryBreakdown({
       color: getCategoryStyle(c.category, colorMap).strokeColor,
     }));
 
-  const highlightedKey = hoveredKey ?? (!isGroupMode ? selectedCategory : null);
+  const highlightedKey = hoveredKey;
   const analyticsHref = buildFinanceAnalyticsHref(month);
   const { visibleEntries, hiddenCount } = limitBreakdownEntries(chartEntries);
 
@@ -97,16 +87,6 @@ export default function CategoryBreakdown({
     });
     return acc;
   }, []);
-
-  const handleSegmentClick = (
-    event: MouseEvent<SVGCircleElement>,
-    category: string,
-  ) => {
-    if (isGroupMode) return;
-    event.stopPropagation();
-    const nextCategory = selectedCategory === category ? null : category;
-    router.push(buildCategoryHref(month, nextCategory), { scroll: false });
-  };
 
   const openAnalytics = () => {
     if (viewNavigation) {
@@ -147,17 +127,6 @@ export default function CategoryBreakdown({
           <h2 className="text-base font-semibold text-slate-900">
             {isGroupMode ? "グループ別支出内訳" : "カテゴリ別支出内訳"}
           </h2>
-          {!isGroupMode && selectedCategory ? (
-            <Link
-              href={buildCategoryHref(month, null)}
-              scroll={false}
-              onClick={(event) => event.stopPropagation()}
-              className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-200"
-            >
-              <X size={12} aria-hidden="true" />
-              {selectedCategory}
-            </Link>
-          ) : null}
         </div>
 
         <div className="flex items-center gap-2">
@@ -261,7 +230,6 @@ export default function CategoryBreakdown({
                       className="cursor-pointer transition-all duration-150"
                       onMouseEnter={() => setHoveredKey(entry.key)}
                       onMouseLeave={() => setHoveredKey(null)}
-                      onClick={(event) => handleSegmentClick(event, entry.key)}
                     />
                   );
                 })}
@@ -281,66 +249,36 @@ export default function CategoryBreakdown({
           <div className="w-full flex-1">
             <ul className="space-y-1.5">
               {visibleEntries.map((entry) => {
-                const isSelected = !isGroupMode && selectedCategory === entry.key;
                 const isHighlighted = highlightedKey === entry.key;
 
-                const rowInner = (
-                  <>
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: entry.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate font-medium text-slate-800">{entry.label}</span>
-                      <span className="shrink-0 text-xs text-slate-400">{entry.count}件</span>
-                    </div>
-                    <div className="flex shrink-0 items-baseline gap-2.5">
-                      <span className="font-semibold tabular-nums text-slate-900">
-                        {formatYen(entry.amount)}
-                      </span>
-                      <span className="w-9 text-right text-xs tabular-nums text-slate-500">
-                        {entry.percentage}%
-                      </span>
-                    </div>
-                  </>
-                );
-
-                if (isGroupMode) {
-                  return (
-                    <li key={entry.key}>
-                      <div
-                        onMouseEnter={() => setHoveredKey(entry.key)}
-                        onMouseLeave={() => setHoveredKey(null)}
-                        className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${isHighlighted
-                            ? "border-slate-200 bg-slate-50"
-                            : "border-transparent hover:border-slate-200 hover:bg-slate-50/70"
-                          }`}
-                      >
-                        {rowInner}
-                      </div>
-                    </li>
-                  );
-                }
-
-                const nextHref = buildCategoryHref(month, isSelected ? null : entry.key);
                 return (
                   <li key={entry.key}>
-                    <Link
-                      href={nextHref}
-                      scroll={false}
-                      onClick={(event) => event.stopPropagation()}
+                    <div
                       onMouseEnter={() => setHoveredKey(entry.key)}
                       onMouseLeave={() => setHoveredKey(null)}
-                      className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${isSelected
-                          ? "border-slate-900 bg-slate-50"
-                          : isHighlighted
-                            ? "border-slate-200 bg-slate-50"
-                            : "border-transparent hover:border-slate-200 hover:bg-slate-50/70"
+                      className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${isHighlighted
+                          ? "border-slate-200 bg-slate-50"
+                          : "border-transparent hover:border-slate-200 hover:bg-slate-50/70"
                         }`}
                     >
-                      {rowInner}
-                    </Link>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: entry.color }}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate font-medium text-slate-800">{entry.label}</span>
+                        <span className="shrink-0 text-xs text-slate-400">{entry.count}件</span>
+                      </div>
+                      <div className="flex shrink-0 items-baseline gap-2.5">
+                        <span className="font-semibold tabular-nums text-slate-900">
+                          {formatYen(entry.amount)}
+                        </span>
+                        <span className="w-9 text-right text-xs tabular-nums text-slate-500">
+                          {entry.percentage}%
+                        </span>
+                      </div>
+                    </div>
                   </li>
                 );
               })}

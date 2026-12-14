@@ -41,13 +41,6 @@ export default function FinanceViewShell({
   ensureRecurringTransactionsForMonth(month, { currentMonth, now });
 
   const overview = getMonthlyFinanceOverview(month);
-  const rawCategory = Array.isArray(searchParams.category)
-    ? searchParams.category[0]
-    : searchParams.category;
-  const selectedCategory =
-    typeof rawCategory === "string" && rawCategory.trim() !== ""
-      ? rawCategory.trim()
-      : null;
 
   const todayDate = getTodayDateString(now);
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
@@ -130,15 +123,12 @@ export default function FinanceViewShell({
           groupItems={overview.groupBreakdown}
           colorMap={overview.categoryCatalog.expenseColorMap}
           totalExpense={overview.summary.totalExpense}
-          selectedCategory={selectedCategory}
         />
       </div>
 
       {/* 収支明細一覧 */}
       <TransactionList
-        month={month}
         transactions={overview.transactions}
-        selectedCategory={selectedCategory}
         expenseGroups={overview.categoryCatalog.expenseGroups}
         incomeGroups={overview.categoryCatalog.incomeGroups}
         expenseColorMap={overview.categoryCatalog.expenseColorMap}
@@ -216,7 +206,6 @@ export default function FinanceViewShell({
       key={initialView}
       initialView={initialView}
       month={month}
-      selectedCategory={selectedCategory}
       trackerPane={trackerPane}
       analyticsPane={analyticsPane}
     />

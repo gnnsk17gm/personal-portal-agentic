@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { Check, CreditCard, Pencil, Search, Trash2, X } from "lucide-react";
+import { Check, CreditCard, Pencil, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { deleteTransactionAction, updateTransactionAction } from "@/app/finance/actions";
 import AmountInput from "@/components/finance/AmountInput";
+import TransactionFilterModal from "@/components/finance/TransactionFilterModal";
 import { parseAmountInput } from "@/lib/amountFormat";
 import type { FinanceTransactionRecord } from "@/lib/finance";
 import type { CategoryGroupWithCategories } from "@/lib/financeCategories";
@@ -15,14 +15,21 @@ import {
   formatYen,
   getCategoryStyle,
   type PaymentMethod,
-  type TransactionType,
 } from "@/lib/finance-constants";
 import type { PaymentCardRecord } from "@/lib/paymentCards";
+import {
+  DEFAULT_TRANSACTION_FILTER_STATE,
+  applyTransactionFilters,
+  buildActiveFilterChips,
+  clearAllFilters,
+  removeFilter,
+  summarizeTransactions,
+  type TransactionFilterContext,
+  type TransactionFilterState,
+} from "@/lib/transactionFilters";
 
 interface TransactionListProps {
-  month: string;
   transactions: FinanceTransactionRecord[];
-  selectedCategory: string | null;
   expenseGroups: CategoryGroupWithCategories[];
   incomeGroups: CategoryGroupWithCategories[];
   expenseColorMap: Record<string, string>;
@@ -30,22 +37,18 @@ interface TransactionListProps {
   paymentCards: PaymentCardRecord[];
 }
 
-type TypeFilter = "all" | TransactionType;
-
 export default function TransactionList({
-  month,
   transactions,
-  selectedCategory,
   expenseGroups,
   incomeGroups,
   expenseColorMap,
   incomeColorMap,
   paymentCards,
 }: TransactionListProps) {
-  const router = useRouter();
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
-  const [localCategory, setLocalCategory] = useState<string>("");
-  const [keyword, setKeyword] = useState("");
+  const [filter, setFilter] = useState<TransactionFilterState>(
+    DEFAULT_TRANSACTION_FILTER_STATE,
+  );
+  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editAmount, setEditAmount] = useState("");
   const [editCategory, setEditCategory] = useState("");
@@ -69,28 +72,24 @@ export default function TransactionList({
     [paymentCards],
   );
 
-  const activeCategory = selectedCategory ?? (localCategory || null);
+  const filterContext = useMemo<TransactionFilterContext>(
+    () => ({ expenseGroups, incomeGroups, paymentCards }),
+    [expenseGroups, incomeGroups, paymentCards],
+  );
 
-  const filtered = useMemo(() => {
-    const q = keyword.trim().toLowerCase();
-    return transactions.filter((tx) => {
-      if (typeFilter !== "all" && tx.type !== typeFilter) return false;
-      if (activeCategory && tx.category !== activeCategory) return false;
-      if (q && !tx.note.toLowerCase().includes(q) && !tx.category.toLowerCase().includes(q)) {
-        return false;
-      }
-      return true;
-    });
-  }, [transactions, typeFilter, activeCategory, keyword]);
+  const filtered = useMemo(
+    () => applyTransactionFilters(transactions, filter, filterContext),
+    [transactions, filter, filterContext],
+  );
 
-  const handleCategorySelect = (value: string) => {
-    setLocalCategory(value);
-    if (selectedCategory) {
-      const params = new URLSearchParams({ month });
-      if (value) params.set("category", value);
-      router.replace(`/finance?${params.toString()}`, { scroll: false });
-    }
-  };
+  const summary = useMemo(() => summarizeTransactions(filtered), [filtered]);
+
+  const activeChips = useMemo(
+    () => buildActiveFilterChips(filter, filterContext),
+    [filter, filterContext],
+  );
+
+  const hasFilterCriteria = activeChips.some((chip) => chip.key !== "sort");
 
   const handleStartEdit = (tx: FinanceTransactionRecord) => {
     setEditingId(tx.id);
@@ -153,96 +152,85 @@ export default function TransactionList({
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-semibold text-slate-900">
-            収支明細（{filtered.length}件）
+            {hasFilterCriteria
+              ? `収支明細（${filtered.length}件 / 全${transactions.length}件）`
+              : `収支明細（${filtered.length}件）`}
           </h2>
-          {activeCategory ? (
+
+          <button
+            type="button"
+            onClick={() => setIsFilterModalOpen(true)}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+              activeChips.length > 0
+                ? "border-slate-300 bg-slate-50 text-slate-900 hover:bg-slate-100"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <SlidersHorizontal size={13} aria-hidden="true" />
+            条件を変更
+            {activeChips.length > 0 ? (
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-900 px-1 text-[10px] font-semibold text-white tabular-nums">
+                {activeChips.length}
+              </span>
+            ) : null}
+          </button>
+
+          {activeChips.map((chip) => (
+            <span
+              key={chip.key}
+              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 py-0.5 pr-1.5 pl-2.5 text-xs font-medium text-slate-700"
+            >
+              <span>{chip.label}</span>
+              <button
+                type="button"
+                onClick={() => setFilter((prev) => removeFilter(prev, chip.key))}
+                aria-label={`${chip.label}を解除`}
+                className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900"
+              >
+                <X size={11} aria-hidden="true" />
+              </button>
+            </span>
+          ))}
+
+          {activeChips.length > 0 ? (
             <button
               type="button"
-              onClick={() => handleCategorySelect("")}
-              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-200"
+              onClick={() => setFilter(clearAllFilters())}
+              className="cursor-pointer px-1 text-xs font-medium text-slate-500 underline-offset-2 transition-colors hover:text-slate-900 hover:underline"
             >
-              {activeCategory}
-              <X size={12} aria-hidden="true" />
+              すべてクリア
             </button>
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* 種別フィルタ */}
-          <div className="inline-flex rounded-lg bg-slate-100 p-0.5" role="group" aria-label="種別フィルタ">
-            {(
-              [
-                { value: "all", label: "すべて" },
-                { value: "expense", label: "支出" },
-                { value: "income", label: "収入" },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.value}
-                type="button"
-                onClick={() => setTypeFilter(tab.value)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  typeFilter === tab.value
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {/* カテゴリフィルタ */}
-          <select
-            aria-label="カテゴリで絞り込み"
-            value={activeCategory ?? ""}
-            onChange={(e) => handleCategorySelect(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-slate-400 focus:outline-none"
-          >
-            <option value="">すべてのカテゴリ</option>
-            {expenseGroups
-              .filter((g) => g.categories.length > 0)
-              .map((group) => (
-                <optgroup key={`filter-exp-${group.id}`} label={`[支出] ${group.name}`}>
-                  {group.categories.map((cat) => (
-                    <option key={`filter-exp-cat-${cat.id}`} value={cat.name}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            {incomeGroups
-              .filter((g) => g.categories.length > 0)
-              .map((group) => (
-                <optgroup key={`filter-inc-${group.id}`} label={`[収入] ${group.name}`}>
-                  {group.categories.map((cat) => (
-                    <option key={`filter-inc-cat-${cat.id}`} value={cat.name}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-          </select>
-
-          {/* キーワード検索 */}
-          <div className="relative">
-            <Search
-              size={14}
-              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-slate-400"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder="メモを検索..."
-              aria-label="メモをキーワード検索"
-              className="w-40 rounded-lg border border-slate-200 bg-white py-1.5 pr-2.5 pl-8 text-xs text-slate-800 focus:border-slate-400 focus:outline-none sm:w-48"
-            />
-          </div>
+        <div
+          className="flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums"
+          aria-label="絞り込み結果の合計金額"
+        >
+          {filter.type !== "income" ? (
+            <span>
+              支出合計:{" "}
+              <span className="font-semibold text-slate-900">
+                {formatYen(summary.expenseTotal)}
+              </span>
+            </span>
+          ) : null}
+          {filter.type === "all" ? (
+            <span className="text-slate-300" aria-hidden="true">
+              |
+            </span>
+          ) : null}
+          {filter.type !== "expense" ? (
+            <span>
+              収入合計:{" "}
+              <span className="font-semibold text-emerald-700">
+                {formatYen(summary.incomeTotal)}
+              </span>
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -253,9 +241,22 @@ export default function TransactionList({
       ) : null}
 
       {filtered.length === 0 ? (
-        <p className="py-10 text-center text-sm text-slate-400">
-          条件に一致する収支明細はありません
-        </p>
+        <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
+          <p className="text-sm text-slate-500">
+            {activeChips.length > 0
+              ? "条件に一致する収支明細が見つかりませんでした"
+              : "この月の収支明細はまだありません"}
+          </p>
+          {activeChips.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setFilter(clearAllFilters())}
+              className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              フィルターをすべてクリア
+            </button>
+          ) : null}
+        </div>
       ) : (
         <div className="divide-y divide-slate-100">
           {filtered.map((tx) => {
@@ -466,6 +467,16 @@ export default function TransactionList({
           })}
         </div>
       )}
+
+      <TransactionFilterModal
+        open={isFilterModalOpen}
+        value={filter}
+        expenseGroups={expenseGroups}
+        incomeGroups={incomeGroups}
+        paymentCards={paymentCards}
+        onApply={setFilter}
+        onClose={() => setIsFilterModalOpen(false)}
+      />
     </section>
   );
 }

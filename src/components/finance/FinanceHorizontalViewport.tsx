@@ -32,7 +32,6 @@ export function useFinanceViewNavigation(): FinanceViewNavigationContextValue | 
 interface FinanceHorizontalViewportProps {
   initialView: FinanceView;
   month: string;
-  selectedCategory: string | null;
   trackerPane: ReactNode;
   analyticsPane: ReactNode;
 }
@@ -42,7 +41,6 @@ const TRANSITION_FALLBACK_MS = 560;
 export default function FinanceHorizontalViewport({
   initialView,
   month,
-  selectedCategory,
   trackerPane,
   analyticsPane,
 }: FinanceHorizontalViewportProps) {
@@ -111,11 +109,11 @@ export default function FinanceHorizontalViewport({
     (nextView: FinanceView) => {
       if (nextView === activeViewRef.current) return;
 
-      const nextHref = buildFinanceViewHref(nextView, month, selectedCategory);
+      const nextHref = buildFinanceViewHref(nextView, month);
       window.history.pushState({ financeView: nextView }, "", nextHref);
       startSlideTo(nextView);
     },
-    [month, selectedCategory, startSlideTo],
+    [month, startSlideTo],
   );
 
   // ブラウザの「戻る」「進む」に連動して横スライド切り替え
