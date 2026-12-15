@@ -411,7 +411,12 @@ export default function TransactionList({
                     {tx.date}
                   </time>
                   <span
-                    className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${style.badgeClass}`}
+                    className="inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs font-medium"
+                    style={{
+                      backgroundColor: style.bgColor,
+                      borderColor: style.borderColor,
+                      color: style.textColor,
+                    }}
                   >
                     {tx.category}
                   </span>

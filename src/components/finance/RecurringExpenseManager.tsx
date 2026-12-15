@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { Check, CreditCard, Pencil, Plus, Repeat, Trash2, X } from "lucide-react";
 import {
   createRecurringExpenseAction,
@@ -286,12 +287,13 @@ export default function RecurringExpenseManager({
         </button>
       ) : null}
 
-      {isOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
-          onClick={handleClose}
-          role="presentation"
-        >
+      {isOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+              onClick={handleClose}
+              role="presentation"
+            >
           <div
             role="dialog"
             aria-modal="true"
@@ -653,7 +655,12 @@ export default function RecurringExpenseManager({
                         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
                           <span className="font-medium text-slate-900">{item.title}</span>
                           <span
-                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${style.badgeClass}`}
+                            className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium"
+                            style={{
+                              backgroundColor: style.bgColor,
+                              borderColor: style.borderColor,
+                              color: style.textColor,
+                            }}
                           >
                             {item.category}
                           </span>
@@ -722,8 +729,10 @@ export default function RecurringExpenseManager({
               )}
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

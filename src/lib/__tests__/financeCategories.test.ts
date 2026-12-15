@@ -130,6 +130,37 @@ describe('financeCategories domain logic', () => {
       expect(afterGroup.categories[0].colorKey).toBe('emerald');
     });
 
+    it('24色プリセットキーおよびカスタムHEX（小文字・#なし含む）を大文字#RRGGBBへ正規化して永続化でき、不正値は拒否される', () => {
+      ensureDefaultFinanceCategories(db);
+      const group = listCategoryGroupsWithCategories('expense', db)[0];
+
+      // 新24色プリセットでの作成
+      const presetCat = createFinanceCategory(
+        { groupId: group.id, name: '外食', colorKey: 'vivid-red' },
+        db,
+      );
+      expect(presetCat.colorKey).toBe('vivid-red');
+
+      // カスタムHEX（小文字・#なし）での作成 → #RRGGBB 大文字に正規化
+      const customCat = createFinanceCategory(
+        { groupId: group.id, name: 'サブスク', colorKey: '3b82f6' },
+        db,
+      );
+      expect(customCat.colorKey).toBe('#3B82F6');
+
+      // カスタムHEX（小文字・#あり）への更新 → #RRGGBB 大文字に正規化
+      const updated = updateFinanceCategory(customCat.id, { colorKey: '#a855f7' }, db);
+      expect(updated?.colorKey).toBe('#A855F7');
+
+      // 不正なカラー値は作成・更新ともに拒否
+      expect(() =>
+        createFinanceCategory({ groupId: group.id, name: '不正色', colorKey: '#12345' }, db),
+      ).toThrow(/無効なカラー/);
+      expect(() =>
+        updateFinanceCategory(customCat.id, { colorKey: 'not-a-color' }, db),
+      ).toThrow(/無効なカラー/);
+    });
+
     it('カテゴリの所属グループ移動ができる（異種別グループへの移動は拒否）', () => {
       ensureDefaultFinanceCategories(db);
       const expenseGroups = listCategoryGroupsWithCategories('expense', db);

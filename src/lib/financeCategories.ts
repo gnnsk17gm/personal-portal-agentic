@@ -12,8 +12,8 @@ import {
   DEFAULT_CATEGORY_SEED_GROUPS,
   MAX_CATEGORY_GROUP_NAME_LENGTH,
   MAX_CATEGORY_NAME_LENGTH,
-  isValidCategoryColorKey,
   isValidTransactionType,
+  normalizeCategoryColorKey,
   type TransactionType,
 } from '@/lib/finance-constants';
 
@@ -485,7 +485,8 @@ export function createFinanceCategory(
   }
 
   const name = validateCategoryName(input.name);
-  if (!isValidCategoryColorKey(input.colorKey)) {
+  const normalizedColorKey = normalizeCategoryColorKey(input.colorKey);
+  if (!normalizedColorKey) {
     throw new Error('無効なカラーが指定されています');
   }
 
@@ -515,7 +516,7 @@ export function createFinanceCategory(
       groupId: group.id,
       type: group.type,
       name,
-      colorKey: input.colorKey,
+      colorKey: normalizedColorKey,
       sortOrder: nextSortOrder,
       createdAt: new Date().toISOString(),
     })
@@ -540,8 +541,9 @@ export function updateFinanceCategory(
   if (!existing) return null;
 
   const nextName = input.name !== undefined ? validateCategoryName(input.name) : existing.name;
-  const nextColorKey = input.colorKey !== undefined ? input.colorKey : existing.colorKey;
-  if (!isValidCategoryColorKey(nextColorKey)) {
+  const rawNextColorKey = input.colorKey !== undefined ? input.colorKey : existing.colorKey;
+  const nextColorKey = normalizeCategoryColorKey(rawNextColorKey);
+  if (!nextColorKey) {
     throw new Error('無効なカラーが指定されています');
   }
 

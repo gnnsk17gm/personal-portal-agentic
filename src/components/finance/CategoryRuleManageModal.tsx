@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { Check, Filter, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import {
   createCategoryRuleAction,
@@ -176,12 +177,13 @@ export default function CategoryRuleManageModal({
         </button>
       ) : null}
 
-      {isOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
-          onClick={closeModal}
-          role="presentation"
-        >
+      {isOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+              onClick={closeModal}
+              role="presentation"
+            >
           <div
             role="dialog"
             aria-modal="true"
@@ -347,10 +349,7 @@ export default function CategoryRuleManageModal({
                 <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
                   {filteredRules.map((rule) => {
                     const isEditing = editingId === rule.id;
-                    const badgeClass = getCategoryStyle(
-                      rule.category,
-                      expenseColorMap,
-                    ).badgeClass;
+                    const categoryStyle = getCategoryStyle(rule.category, expenseColorMap);
 
                     if (isEditing) {
                       return (
@@ -431,7 +430,12 @@ export default function CategoryRuleManageModal({
                             {rule.keyword}
                           </span>
                           <span
-                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${badgeClass}`}
+                            className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium"
+                            style={{
+                              backgroundColor: categoryStyle.bgColor,
+                              borderColor: categoryStyle.borderColor,
+                              color: categoryStyle.textColor,
+                            }}
                           >
                             {rule.category}
                           </span>
@@ -463,8 +467,10 @@ export default function CategoryRuleManageModal({
               )}
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

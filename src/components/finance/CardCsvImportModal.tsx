@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition, type DragEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertCircle,
   ArrowLeft,
@@ -260,32 +261,36 @@ export default function CardCsvImportModal({
         CSV取込
       </button>
 
-      {notice ? (
-        <div
-          role="status"
-          className="fixed right-5 bottom-5 z-50 flex max-w-md items-center gap-2.5 rounded-xl border border-emerald-200 bg-white px-4 py-3 text-xs font-medium text-emerald-800 shadow-lg"
-        >
-          <CheckCircle2 size={16} className="shrink-0 text-emerald-600" aria-hidden="true" />
-          <span className="flex-1">{notice}</span>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            aria-label="通知を閉じる"
-            className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
-        </div>
-      ) : null}
+      {notice && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              role="status"
+              className="fixed right-5 bottom-5 z-50 flex max-w-md items-center gap-2.5 rounded-xl border border-emerald-200 bg-white px-4 py-3 text-xs font-medium text-emerald-800 shadow-lg"
+            >
+              <CheckCircle2 size={16} className="shrink-0 text-emerald-600" aria-hidden="true" />
+              <span className="flex-1">{notice}</span>
+              <button
+                type="button"
+                onClick={() => setNotice(null)}
+                aria-label="通知を閉じる"
+                className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>,
+            document.body,
+          )
+        : null}
 
-      {isOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
-          onClick={handleClose}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="card-csv-modal-title"
-        >
+      {isOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+              onClick={handleClose}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="card-csv-modal-title"
+            >
           <div
             className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
             onClick={(e) => e.stopPropagation()}
@@ -646,8 +651,10 @@ export default function CardCsvImportModal({
               </>
             )}
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

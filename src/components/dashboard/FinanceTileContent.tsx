@@ -105,7 +105,8 @@ export default function FinanceTileContent({ summary, colorMap }: FinanceTileCon
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span
-                        className={`h-2 w-2 shrink-0 rounded-full ${getCategoryStyle(item.category, colorMap).barClass}`}
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: getCategoryStyle(item.category, colorMap).hex }}
                         aria-hidden="true"
                       />
                       <span className="truncate text-slate-700">{item.category}</span>

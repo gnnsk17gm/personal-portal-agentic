@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { Check, CreditCard, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
   createPaymentCardAction,
@@ -163,12 +164,13 @@ export default function PaymentCardManageModal({
         </button>
       ) : null}
 
-      {isOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
-          onClick={handleClose}
-          role="presentation"
-        >
+      {isOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+              onClick={handleClose}
+              role="presentation"
+            >
           <div
             role="dialog"
             aria-modal="true"
@@ -368,8 +370,10 @@ export default function PaymentCardManageModal({
               )}
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

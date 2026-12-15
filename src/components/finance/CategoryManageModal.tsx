@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import {
   DndContext,
   KeyboardSensor,
@@ -44,13 +45,13 @@ import type {
 } from "@/lib/financeCategories";
 import { isImeComposing } from "@/lib/imeGuard";
 import {
-  CATEGORY_COLOR_LIST,
   DEFAULT_CATEGORY_COLOR_KEY,
   MAX_CATEGORY_GROUP_NAME_LENGTH,
   MAX_CATEGORY_NAME_LENGTH,
   getCategoryStyleByColorKey,
   type TransactionType,
 } from "@/lib/finance-constants";
+import { CategoryColorPicker } from "@/components/finance/CategoryColorPicker";
 
 interface CategoryManageModalProps {
   expenseGroups: CategoryGroupWithCategories[];
@@ -58,43 +59,6 @@ interface CategoryManageModalProps {
   open?: boolean;
   onClose?: () => void;
   hideTrigger?: boolean;
-}
-
-function ColorPicker({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: string;
-  onChange: (colorKey: string) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="カラー選択">
-      {CATEGORY_COLOR_LIST.map((preset) => {
-        const isSelected = value === preset.key;
-        return (
-          <button
-            key={preset.key}
-            type="button"
-            role="radio"
-            aria-checked={isSelected}
-            aria-label={preset.label}
-            title={preset.label}
-            disabled={disabled}
-            onClick={() => onChange(preset.key)}
-            className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform ${
-              isSelected
-                ? "scale-110 ring-2 ring-slate-900 ring-offset-1"
-                : "hover:scale-105"
-            }`}
-          >
-            <span className={`h-4 w-4 rounded-full ${preset.barClass}`} aria-hidden="true" />
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 interface SortableCategoryRowProps {
@@ -188,38 +152,38 @@ function CategoryEditForm({
 
       <div>
         <span className="mb-1.5 block text-[11px] font-medium text-slate-600">カラー</span>
-        <ColorPicker value={editColorKey} onChange={setEditColorKey} disabled={pending} />
+        <CategoryColorPicker
+          value={editColorKey}
+          onChange={setEditColorKey}
+          previewLabel={editName}
+          disabled={pending}
+        />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <p className="text-[11px] text-slate-500">
-          ※ 名前を変更すると既存の明細・固定費も自動で新名称へ更新されます
-        </p>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            disabled={pending}
-            onClick={onCancel}
-            className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
-          >
-            キャンセル
-          </button>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() =>
-              onSave(category.id, {
-                groupId: Number(editGroupId),
-                name: editName,
-                colorKey: editColorKey,
-              })
-            }
-            className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-3 py-1 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-          >
-            <Check size={13} />
-            保存
-          </button>
-        </div>
+      <div className="flex items-center justify-end gap-1.5 pt-1">
+        <button
+          type="button"
+          disabled={pending}
+          onClick={onCancel}
+          className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+        >
+          キャンセル
+        </button>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() =>
+            onSave(category.id, {
+              groupId: Number(editGroupId),
+              name: editName,
+              colorKey: editColorKey,
+            })
+          }
+          className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-3 py-1 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+        >
+          <Check size={13} />
+          保存
+        </button>
       </div>
     </div>
   );
@@ -402,9 +366,18 @@ function SortableCategoryRow({
           <GripVertical size={14} aria-hidden="true" />
         </button>
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${style.badgeClass}`}
+          className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium"
+          style={{
+            backgroundColor: style.bgColor,
+            borderColor: style.borderColor,
+            color: style.textColor,
+          }}
         >
-          <span className={`h-2 w-2 rounded-full ${style.barClass}`} aria-hidden="true" />
+          <span
+            className="h-2 w-2 rounded-full"
+            style={{ backgroundColor: style.hex }}
+            aria-hidden="true"
+          />
           <span className="truncate">{category.name}</span>
         </span>
         {category.usageCount > 0 ? (
@@ -725,7 +698,12 @@ function SortableGroupCard({
             </div>
             <div>
               <span className="mb-1.5 block text-[11px] font-medium text-slate-600">カラー</span>
-              <ColorPicker value={newCatColor} onChange={setNewCatColor} disabled={pending} />
+              <CategoryColorPicker
+                value={newCatColor}
+                onChange={setNewCatColor}
+                previewLabel={newCatName}
+                disabled={pending}
+              />
             </div>
             <div className="flex items-center justify-end gap-1.5">
               <button
@@ -979,12 +957,13 @@ export default function CategoryManageModal({
         </button>
       ) : null}
 
-      {isOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
-          onClick={handleClose}
-          role="presentation"
-        >
+      {isOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+              onClick={handleClose}
+              role="presentation"
+            >
           <div
             role="dialog"
             aria-modal="true"
@@ -1132,8 +1111,10 @@ export default function CategoryManageModal({
               )}
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

@@ -63,9 +63,17 @@ export interface CategoryStyle {
   badgeClass: string;
   barClass: string;
   strokeColor: string;
+  /** 正規化済み 6 桁 HEX カラー（例: `#E11D48`） */
+  hex: string;
+  /** バッジ用の淡色ティント背景色 */
+  bgColor: string;
+  /** バッジ用の枠線色 */
+  borderColor: string;
+  /** 白・淡色背景上で視認性を確保した文字色 */
+  textColor: string;
 }
 
-export const CATEGORY_COLOR_KEYS = [
+export const LEGACY_CATEGORY_COLOR_KEYS = [
   'orange',
   'amber',
   'sky',
@@ -80,6 +88,48 @@ export const CATEGORY_COLOR_KEYS = [
   'slate',
 ] as const;
 
+export type LegacyCategoryColorKey = (typeof LEGACY_CATEGORY_COLOR_KEYS)[number];
+
+export const CATEGORY_COLOR_TONES = ['vivid', 'deep', 'pastel'] as const;
+export type CategoryColorTone = (typeof CATEGORY_COLOR_TONES)[number];
+
+export const PRESET_CATEGORY_COLOR_KEYS = [
+  // 原色（8色）
+  'vivid-red',
+  'vivid-orange',
+  'vivid-yellow',
+  'vivid-green',
+  'vivid-cyan',
+  'vivid-blue',
+  'vivid-violet',
+  'vivid-pink',
+  // ディープ（8色）
+  'deep-crimson',
+  'deep-terracotta',
+  'deep-olive',
+  'deep-forest',
+  'deep-ocean',
+  'deep-navy',
+  'deep-plum',
+  'deep-charcoal',
+  // パステル（8色）
+  'pastel-rose',
+  'pastel-peach',
+  'pastel-lemon',
+  'pastel-mint',
+  'pastel-sky',
+  'pastel-indigo',
+  'pastel-lavender',
+  'pastel-pink',
+] as const;
+
+export type PresetCategoryColorKey = (typeof PRESET_CATEGORY_COLOR_KEYS)[number];
+
+export const CATEGORY_COLOR_KEYS = [
+  ...LEGACY_CATEGORY_COLOR_KEYS,
+  ...PRESET_CATEGORY_COLOR_KEYS,
+] as const;
+
 export type CategoryColorKey = (typeof CATEGORY_COLOR_KEYS)[number];
 
 export const DEFAULT_CATEGORY_COLOR_KEY: CategoryColorKey = 'slate';
@@ -87,15 +137,117 @@ export const DEFAULT_CATEGORY_COLOR_KEY: CategoryColorKey = 'slate';
 export interface CategoryColorPreset extends CategoryStyle {
   key: CategoryColorKey;
   label: string;
+  tone?: CategoryColorTone;
 }
 
-export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPreset> = {
+export interface CategoryColorToneGroup {
+  tone: CategoryColorTone;
+  label: string;
+  presets: readonly CategoryColorPreset[];
+}
+
+const HEX_COLOR_PATTERN = /^#?([0-9A-Fa-f]{6})$/;
+/** 白背景（L=1.0）に対して WCAG AA（4.5:1）以上を保つための相対輝度上限 */
+const TARGET_MAX_TEXT_LUMINANCE = 0.175;
+
+/**
+ * `#` あり・なしの 6 桁 HEX カラーコードを大文字 `#RRGGBB` 形式へ正規化する。
+ * 不正な文字列の場合は `null` を返す。
+ */
+export function normalizeHexColor(value: string): string | null {
+  const trimmed = value.trim();
+  const match = HEX_COLOR_PATTERN.exec(trimmed);
+  if (!match) return null;
+  return `#${match[1].toUpperCase()}`;
+}
+
+export function isValidHexColor(value: string): boolean {
+  return normalizeHexColor(value) !== null;
+}
+
+function parseHexToRgb(normalizedHex: string): [number, number, number] {
+  const r = parseInt(normalizedHex.slice(1, 3), 16);
+  const g = parseInt(normalizedHex.slice(3, 5), 16);
+  const b = parseInt(normalizedHex.slice(5, 7), 16);
+  return [r, g, b];
+}
+
+function relativeLuminance(r: number, g: number, b: number): number {
+  const toLinear = (channel: number): number => {
+    const s = channel / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+/**
+ * 明るい色でもライトモードの白背景・淡色ティント背景上で文字が沈まないよう、
+ * 相対輝度が上限を超える場合のみ明度を暗く補正した `rgb(r, g, b)` を返す。
+ */
+function buildAccessibleTextColor(r: number, g: number, b: number): string {
+  if (relativeLuminance(r, g, b) <= TARGET_MAX_TEXT_LUMINANCE) {
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 16; i += 1) {
+    const mid = (low + high) / 2;
+    const mr = Math.round(r * mid);
+    const mg = Math.round(g * mid);
+    const mb = Math.round(b * mid);
+    if (relativeLuminance(mr, mg, mb) <= TARGET_MAX_TEXT_LUMINANCE) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+
+  const cr = Math.round(r * low);
+  const cg = Math.round(g * low);
+  const cb = Math.round(b * low);
+  return `rgb(${cr}, ${cg}, ${cb})`;
+}
+
+function buildDynamicCategoryStyle(normalizedHex: string): CategoryStyle {
+  const [r, g, b] = parseHexToRgb(normalizedHex);
+  return {
+    badgeClass: '',
+    barClass: '',
+    strokeColor: normalizedHex,
+    hex: normalizedHex,
+    bgColor: `rgba(${r}, ${g}, ${b}, 0.10)`,
+    borderColor: `rgba(${r}, ${g}, ${b}, 0.28)`,
+    textColor: buildAccessibleTextColor(r, g, b),
+  };
+}
+
+function createTonePreset(
+  key: PresetCategoryColorKey,
+  label: string,
+  hex: string,
+  tone: CategoryColorTone,
+): CategoryColorPreset {
+  const normalized = normalizeHexColor(hex) ?? '#334155';
+  return {
+    key,
+    label,
+    tone,
+    ...buildDynamicCategoryStyle(normalized),
+  };
+}
+
+const LEGACY_CATEGORY_COLOR_PALETTE: Record<LegacyCategoryColorKey, CategoryColorPreset> = {
   orange: {
     key: 'orange',
     label: 'オレンジ',
     badgeClass: 'bg-orange-50 text-orange-700 ring-1 ring-orange-200',
     barClass: 'bg-orange-400',
     strokeColor: '#fb923c',
+    hex: '#FB923C',
+    bgColor: '#FFF7ED',
+    borderColor: '#FED7AA',
+    textColor: '#C2410C',
   },
   amber: {
     key: 'amber',
@@ -103,6 +255,10 @@ export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPrese
     badgeClass: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200',
     barClass: 'bg-amber-400',
     strokeColor: '#fbbf24',
+    hex: '#FBBF24',
+    bgColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+    textColor: '#B45309',
   },
   sky: {
     key: 'sky',
@@ -110,6 +266,10 @@ export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPrese
     badgeClass: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200',
     barClass: 'bg-sky-400',
     strokeColor: '#38bdf8',
+    hex: '#38BDF8',
+    bgColor: '#F0F9FF',
+    borderColor: '#BAE6FD',
+    textColor: '#0369A1',
   },
   indigo: {
     key: 'indigo',
@@ -117,6 +277,10 @@ export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPrese
     badgeClass: 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200',
     barClass: 'bg-indigo-400',
     strokeColor: '#818cf8',
+    hex: '#818CF8',
+    bgColor: '#EEF2FF',
+    borderColor: '#C7D2FE',
+    textColor: '#4338CA',
   },
   violet: {
     key: 'violet',
@@ -124,6 +288,10 @@ export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPrese
     badgeClass: 'bg-violet-50 text-violet-700 ring-1 ring-violet-200',
     barClass: 'bg-violet-400',
     strokeColor: '#a78bfa',
+    hex: '#A78BFA',
+    bgColor: '#F5F3FF',
+    borderColor: '#DDD6FE',
+    textColor: '#6D28D9',
   },
   rose: {
     key: 'rose',
@@ -131,6 +299,10 @@ export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPrese
     badgeClass: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200',
     barClass: 'bg-rose-400',
     strokeColor: '#fb7185',
+    hex: '#FB7185',
+    bgColor: '#FFF1F2',
+    borderColor: '#FECDD3',
+    textColor: '#BE123C',
   },
   pink: {
     key: 'pink',
@@ -138,6 +310,10 @@ export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPrese
     badgeClass: 'bg-pink-50 text-pink-700 ring-1 ring-pink-200',
     barClass: 'bg-pink-400',
     strokeColor: '#f472b6',
+    hex: '#F472B6',
+    bgColor: '#FDF2F8',
+    borderColor: '#FBCFE8',
+    textColor: '#BE185D',
   },
   teal: {
     key: 'teal',
@@ -145,6 +321,10 @@ export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPrese
     badgeClass: 'bg-teal-50 text-teal-700 ring-1 ring-teal-200',
     barClass: 'bg-teal-400',
     strokeColor: '#2dd4bf',
+    hex: '#2DD4BF',
+    bgColor: '#F0FDFA',
+    borderColor: '#99F6E4',
+    textColor: '#0F766E',
   },
   emerald: {
     key: 'emerald',
@@ -152,6 +332,10 @@ export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPrese
     badgeClass: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
     barClass: 'bg-emerald-500',
     strokeColor: '#10b981',
+    hex: '#10B981',
+    bgColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+    textColor: '#047857',
   },
   green: {
     key: 'green',
@@ -159,6 +343,10 @@ export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPrese
     badgeClass: 'bg-green-50 text-green-700 ring-1 ring-green-200',
     barClass: 'bg-green-500',
     strokeColor: '#22c55e',
+    hex: '#22C55E',
+    bgColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+    textColor: '#15803D',
   },
   cyan: {
     key: 'cyan',
@@ -166,6 +354,10 @@ export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPrese
     badgeClass: 'bg-cyan-50 text-cyan-700 ring-1 ring-cyan-200',
     barClass: 'bg-cyan-500',
     strokeColor: '#06b6d4',
+    hex: '#06B6D4',
+    bgColor: '#ECFEFF',
+    borderColor: '#A5F3FC',
+    textColor: '#0E7490',
   },
   slate: {
     key: 'slate',
@@ -173,12 +365,70 @@ export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPrese
     badgeClass: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200',
     barClass: 'bg-slate-400',
     strokeColor: '#94a3b8',
+    hex: '#94A3B8',
+    bgColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
+    textColor: '#334155',
   },
 };
 
-export const CATEGORY_COLOR_LIST: readonly CategoryColorPreset[] = CATEGORY_COLOR_KEYS.map(
-  (key) => CATEGORY_COLOR_PALETTE[key],
-);
+export const CATEGORY_COLOR_TONE_GROUPS: readonly CategoryColorToneGroup[] = [
+  {
+    tone: 'vivid',
+    label: '原色',
+    presets: [
+      createTonePreset('vivid-red', 'レッド', '#EF4444', 'vivid'),
+      createTonePreset('vivid-orange', 'オレンジ', '#F97316', 'vivid'),
+      createTonePreset('vivid-yellow', 'イエロー', '#EAB308', 'vivid'),
+      createTonePreset('vivid-green', 'グリーン', '#22C55E', 'vivid'),
+      createTonePreset('vivid-cyan', 'シアン', '#06B6D4', 'vivid'),
+      createTonePreset('vivid-blue', 'ブルー', '#3B82F6', 'vivid'),
+      createTonePreset('vivid-violet', 'バイオレット', '#8B5CF6', 'vivid'),
+      createTonePreset('vivid-pink', 'ピンク', '#EC4899', 'vivid'),
+    ],
+  },
+  {
+    tone: 'deep',
+    label: 'ディープ',
+    presets: [
+      createTonePreset('deep-crimson', 'クリムゾン', '#9F1239', 'deep'),
+      createTonePreset('deep-terracotta', 'テラコッタ', '#B45309', 'deep'),
+      createTonePreset('deep-olive', 'オリーブ', '#4D7C0F', 'deep'),
+      createTonePreset('deep-forest', 'フォレスト', '#15803D', 'deep'),
+      createTonePreset('deep-ocean', 'オーシャン', '#0369A1', 'deep'),
+      createTonePreset('deep-navy', 'ネイビー', '#1E40AF', 'deep'),
+      createTonePreset('deep-plum', 'プラム', '#6B21A8', 'deep'),
+      createTonePreset('deep-charcoal', 'チャコール', '#334155', 'deep'),
+    ],
+  },
+  {
+    tone: 'pastel',
+    label: 'パステル',
+    presets: [
+      createTonePreset('pastel-rose', 'パステルローズ', '#FDA4AF', 'pastel'),
+      createTonePreset('pastel-peach', 'パステルピーチ', '#FDBA74', 'pastel'),
+      createTonePreset('pastel-lemon', 'パステルレモン', '#FDE047', 'pastel'),
+      createTonePreset('pastel-mint', 'パステルミント', '#6EE7B7', 'pastel'),
+      createTonePreset('pastel-sky', 'パステルスカイ', '#7DD3FC', 'pastel'),
+      createTonePreset('pastel-indigo', 'パステルインディゴ', '#A5B4FC', 'pastel'),
+      createTonePreset('pastel-lavender', 'パステルラベンダー', '#D8B4FE', 'pastel'),
+      createTonePreset('pastel-pink', 'パステルピンク', '#F9A8D4', 'pastel'),
+    ],
+  },
+];
+
+export const CATEGORY_COLOR_LIST: readonly CategoryColorPreset[] =
+  CATEGORY_COLOR_TONE_GROUPS.flatMap((group) => group.presets);
+
+const PRESET_CATEGORY_COLOR_PALETTE: Record<PresetCategoryColorKey, CategoryColorPreset> =
+  Object.fromEntries(
+    CATEGORY_COLOR_LIST.map((preset) => [preset.key, preset]),
+  ) as Record<PresetCategoryColorKey, CategoryColorPreset>;
+
+export const CATEGORY_COLOR_PALETTE: Record<CategoryColorKey, CategoryColorPreset> = {
+  ...LEGACY_CATEGORY_COLOR_PALETTE,
+  ...PRESET_CATEGORY_COLOR_PALETTE,
+};
 
 export const DEFAULT_CATEGORY_STYLE: CategoryStyle = CATEGORY_COLOR_PALETTE.slate;
 
@@ -264,8 +514,25 @@ export function isValidRecurringFrequency(value: string): value is RecurringFreq
   return (RECURRING_FREQUENCIES as readonly string[]).includes(value);
 }
 
-export function isValidCategoryColorKey(value: string): value is CategoryColorKey {
+export function isPresetCategoryColorKey(value: string): value is CategoryColorKey {
   return (CATEGORY_COLOR_KEYS as readonly string[]).includes(value);
+}
+
+/**
+ * プリセットキー（旧12色・新24色）または有効な6桁HEXコードを正規化して返す。
+ * 無効な値の場合は `null` を返す。
+ */
+export function normalizeCategoryColorKey(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (isPresetCategoryColorKey(trimmed)) {
+    return trimmed;
+  }
+  return normalizeHexColor(trimmed);
+}
+
+export function isValidCategoryColorKey(value: string): boolean {
+  return normalizeCategoryColorKey(value) !== null;
 }
 
 export function isValidPaymentMethod(value: string): value is PaymentMethod {
@@ -284,11 +551,26 @@ export function isValidCategoryForType(type: TransactionType, category: string):
   return getCategoriesForType(type).includes(category);
 }
 
-export function getCategoryStyleByColorKey(colorKey: string | null | undefined): CategoryStyle {
-  if (colorKey && isValidCategoryColorKey(colorKey)) {
-    return CATEGORY_COLOR_PALETTE[colorKey];
+/**
+ * プリセットキー（旧12色・新24色）またはカスタムHEXカラーコードから表示用スタイルを解決する。
+ * 未定義・不正な値の場合はデフォルト（スレート系）へ安全にフォールバックする。
+ */
+export function resolveCategoryColorStyle(colorKey: string | null | undefined): CategoryStyle {
+  if (!colorKey) return DEFAULT_CATEGORY_STYLE;
+  const trimmed = colorKey.trim();
+  if (!trimmed) return DEFAULT_CATEGORY_STYLE;
+  if (isPresetCategoryColorKey(trimmed)) {
+    return CATEGORY_COLOR_PALETTE[trimmed];
+  }
+  const normalizedHex = normalizeHexColor(trimmed);
+  if (normalizedHex) {
+    return buildDynamicCategoryStyle(normalizedHex);
   }
   return DEFAULT_CATEGORY_STYLE;
+}
+
+export function getCategoryStyleByColorKey(colorKey: string | null | undefined): CategoryStyle {
+  return resolveCategoryColorStyle(colorKey);
 }
 
 export function getCategoryStyle(
