@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useState, type MouseEvent } from "react";
 import { ChevronRight } from "lucide-react";
 import { useFinanceViewNavigation } from "@/components/finance/FinanceHorizontalViewport";
-import type { CategoryBreakdownItem } from "@/lib/finance";
 import type { GroupBreakdownItem } from "@/lib/financeCategories";
 import {
   buildFinanceAnalyticsHref,
@@ -13,19 +12,14 @@ import {
 } from "@/lib/financeBreakdownView";
 import {
   formatYen,
-  getCategoryStyle,
   getCategoryStyleByColorKey,
 } from "@/lib/finance-constants";
 
 interface CategoryBreakdownProps {
   month: string;
-  items: CategoryBreakdownItem[];
   groupItems: GroupBreakdownItem[];
-  colorMap: Record<string, string>;
   totalExpense: number;
 }
-
-type BreakdownMode = "category" | "group";
 
 const CHART_SIZE = 188;
 const BASE_STROKE_WIDTH = 26;
@@ -35,35 +29,21 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 export default function CategoryBreakdown({
   month,
-  items,
   groupItems,
-  colorMap,
   totalExpense,
 }: CategoryBreakdownProps) {
   const router = useRouter();
   const viewNavigation = useFinanceViewNavigation();
-  const [viewMode, setViewMode] = useState<BreakdownMode>("category");
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
-  const isGroupMode = viewMode === "group";
-
-  const chartEntries = isGroupMode
-    ? groupItems.map((g) => ({
-      key: g.groupId !== null ? `group-${g.groupId}` : "group-unclassified",
-      label: g.groupName,
-      amount: g.amount,
-      percentage: g.percentage,
-      count: g.count,
-      color: getCategoryStyleByColorKey(g.colorKey).strokeColor,
-    }))
-    : items.map((c) => ({
-      key: c.category,
-      label: c.category,
-      amount: c.amount,
-      percentage: c.percentage,
-      count: c.count,
-      color: getCategoryStyle(c.category, colorMap).strokeColor,
-    }));
+  const chartEntries = groupItems.map((g) => ({
+    key: g.groupId !== null ? `group-${g.groupId}` : "group-unclassified",
+    label: g.groupName,
+    amount: g.amount,
+    percentage: g.percentage,
+    count: g.count,
+    color: getCategoryStyleByColorKey(g.colorKey).strokeColor,
+  }));
 
   const highlightedKey = hoveredKey;
   const analyticsHref = buildFinanceAnalyticsHref(month);
@@ -125,60 +105,18 @@ export default function CategoryBreakdown({
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h2 className="text-base font-semibold text-slate-900">
-            {isGroupMode ? "グループ別支出内訳" : "カテゴリ別支出内訳"}
+            グループ別支出内訳
           </h2>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div
-            className="inline-flex rounded-lg bg-slate-100 p-0.5"
-            role="tablist"
-            aria-label="集計単位の切り替え"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!isGroupMode}
-              onClick={(event) => {
-                event.stopPropagation();
-                setViewMode("category");
-                setHoveredKey(null);
-              }}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${!isGroupMode
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-                }`}
-            >
-              カテゴリ
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isGroupMode}
-              onClick={(event) => {
-                event.stopPropagation();
-                setViewMode("group");
-                setHoveredKey(null);
-              }}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${isGroupMode
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-                }`}
-            >
-              グループ
-            </button>
-          </div>
-
-          <Link
-            href={analyticsHref}
-            onClick={handleAnalyticsLinkClick}
-            className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
-          >
-            詳細表示
-            <ChevronRight size={14} aria-hidden="true" />
-          </Link>
-        </div>
+        <Link
+          href={analyticsHref}
+          onClick={handleAnalyticsLinkClick}
+          className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+        >
+          詳細表示
+          <ChevronRight size={14} aria-hidden="true" />
+        </Link>
       </div>
 
       {chartEntries.length === 0 ? (
@@ -194,7 +132,7 @@ export default function CategoryBreakdown({
               height={CHART_SIZE}
               viewBox={`0 0 ${CHART_SIZE} ${CHART_SIZE}`}
               role="img"
-              aria-label={`${isGroupMode ? "グループ別" : "カテゴリ別"}支出内訳 合計 ${formatYen(totalExpense)}`}
+              aria-label={`グループ別支出内訳 合計 ${formatYen(totalExpense)}`}
               className="overflow-visible"
             >
               {/* 背景リング */}

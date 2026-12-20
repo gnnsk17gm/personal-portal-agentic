@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, like, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, like, lt, lte } from 'drizzle-orm';
 import { getDb, type AppDb } from '@/db';
 import {
   financeTransactions,
@@ -266,6 +266,30 @@ export function listTransactionsByMonth(
     .from(financeTransactions)
     .where(like(financeTransactions.date, `${month}-%`))
     .orderBy(desc(financeTransactions.date), desc(financeTransactions.id))
+    .all();
+}
+
+export function listTransactionsInMonthRange(
+  startMonth: string,
+  endMonth: string,
+  db: AppDb = getDb(),
+): FinanceTransactionRecord[] {
+  if (!isValidMonth(startMonth) || !isValidMonth(endMonth)) {
+    throw new Error('対象月の形式が不正です（YYYY-MM）');
+  }
+  if (startMonth > endMonth) {
+    throw new Error('開始月は終了月以前を指定してください');
+  }
+  return db
+    .select()
+    .from(financeTransactions)
+    .where(
+      and(
+        gte(financeTransactions.date, `${startMonth}-01`),
+        lte(financeTransactions.date, `${endMonth}-31`),
+      ),
+    )
+    .orderBy(asc(financeTransactions.date), asc(financeTransactions.id))
     .all();
 }
 

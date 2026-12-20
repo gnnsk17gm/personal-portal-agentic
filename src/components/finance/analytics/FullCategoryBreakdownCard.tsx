@@ -18,9 +18,9 @@ interface FullCategoryBreakdownCardProps {
 
 type BreakdownMode = "category" | "group";
 
-const CHART_SIZE = 220;
-const BASE_STROKE_WIDTH = 30;
-const ACTIVE_STROKE_WIDTH = 34;
+const CHART_SIZE = 168;
+const BASE_STROKE_WIDTH = 24;
+const ACTIVE_STROKE_WIDTH = 28;
 const RADIUS = (CHART_SIZE - ACTIVE_STROKE_WIDTH) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
@@ -30,7 +30,7 @@ export default function FullCategoryBreakdownCard({
   colorMap,
   totalExpense,
 }: FullCategoryBreakdownCardProps) {
-  const [viewMode, setViewMode] = useState<BreakdownMode>("category");
+  const [viewMode, setViewMode] = useState<BreakdownMode>("group");
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
   const isGroupMode = viewMode === "group";
@@ -75,14 +75,14 @@ export default function FullCategoryBreakdownCard({
   const hasExpenses = totalExpense > 0 && chartEntries.length > 0;
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <section className="h-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-sm font-semibold text-slate-900">
             {isGroupMode ? "グループ別支出内訳" : "カテゴリ別支出内訳"}
           </h2>
           {hasExpenses ? (
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-[11px] text-slate-500">
               全 {chartEntries.length} {isGroupMode ? "グループ" : "カテゴリ"} の支出構成
             </p>
           ) : null}
@@ -93,21 +93,6 @@ export default function FullCategoryBreakdownCard({
           role="tablist"
           aria-label="集計単位の切り替え"
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!isGroupMode}
-            onClick={() => {
-              setViewMode("category");
-              setHoveredKey(null);
-            }}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${!isGroupMode
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-              }`}
-          >
-            カテゴリ
-          </button>
           <button
             type="button"
             role="tab"
@@ -123,6 +108,21 @@ export default function FullCategoryBreakdownCard({
           >
             グループ
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isGroupMode}
+            onClick={() => {
+              setViewMode("category");
+              setHoveredKey(null);
+            }}
+            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${!isGroupMode
+                ? "bg-white text-slate-900 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+              }`}
+          >
+            カテゴリ
+          </button>
         </div>
       </div>
 
@@ -131,9 +131,9 @@ export default function FullCategoryBreakdownCard({
           この月の支出データはありません
         </p>
       ) : (
-        <div className="flex flex-col items-center gap-8 lg:flex-row lg:items-start">
+        <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
           {/* 左側: SVG ドーナツグラフ */}
-          <div className="relative flex shrink-0 items-center justify-center lg:sticky lg:top-6">
+          <div className="relative flex shrink-0 items-center justify-center">
             <svg
               width={CHART_SIZE}
               height={CHART_SIZE}
@@ -181,9 +181,9 @@ export default function FullCategoryBreakdownCard({
             </svg>
 
             {/* ドーナツ中央: 支出合計金額 */}
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-              <span className="text-xs font-medium text-slate-400">支出合計</span>
-              <span className="mt-1 text-lg font-bold tracking-tight text-slate-900 tabular-nums">
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
+              <span className="text-[10px] font-medium text-slate-400">支出合計</span>
+              <span className="mt-0.5 text-sm font-bold tracking-tight text-slate-900 tabular-nums">
                 {formatYen(totalExpense)}
               </span>
             </div>
@@ -202,38 +202,38 @@ export default function FullCategoryBreakdownCard({
                   key={entry.key}
                   onMouseEnter={() => setHoveredKey(entry.key)}
                   onMouseLeave={() => setHoveredKey(null)}
-                  className={`rounded-lg border px-3.5 py-2.5 transition-colors ${isHighlighted
+                  className={`rounded-lg border px-3 py-2 transition-colors ${isHighlighted
                       ? "border-slate-300 bg-slate-50"
                       : "border-slate-100 bg-white hover:border-slate-200 hover:bg-slate-50/70"
                     }`}
                 >
-                  <div className="flex items-center justify-between gap-3 text-sm">
+                  <div className="flex items-center justify-between gap-2 text-xs">
                     <div className="flex min-w-0 items-center gap-2">
                       <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        className="h-2 w-2 shrink-0 rounded-full"
                         style={{ backgroundColor: entry.color }}
                         aria-hidden="true"
                       />
                       <span className="truncate font-medium text-slate-800">
                         {entry.label}
                       </span>
-                      <span className="shrink-0 text-xs text-slate-400">
+                      <span className="shrink-0 text-[11px] text-slate-400">
                         {entry.count}件
                       </span>
                     </div>
 
-                    <div className="flex shrink-0 items-baseline gap-3">
+                    <div className="flex shrink-0 items-baseline gap-2.5">
                       <span className="font-semibold tabular-nums text-slate-900">
                         {formatYen(entry.amount)}
                       </span>
-                      <span className="w-10 text-right text-xs font-medium tabular-nums text-slate-500">
+                      <span className="w-9 text-right text-[11px] font-medium tabular-nums text-slate-500">
                         {entry.percentage}%
                       </span>
                     </div>
                   </div>
 
                   {/* 構成比進捗バー */}
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-100">
                     <div
                       className="h-full rounded-full transition-all duration-200"
                       style={{

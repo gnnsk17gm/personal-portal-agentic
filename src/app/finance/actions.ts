@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
 import {
   bulkCreateTransactions,
   classifyAmexImportRows,
@@ -45,6 +46,13 @@ import {
   togglePaymentCardActive,
   updatePaymentCard,
 } from '@/lib/paymentCards';
+import {
+  FINANCE_ANALYTICS_TILES_COOKIE,
+  FINANCE_ANALYTICS_TILES_MAX_AGE,
+  sanitizeFinanceAnalyticsTiles,
+  serializeFinanceAnalyticsTiles,
+  type FinanceAnalyticsTileId,
+} from '@/lib/financeAnalyticsTiles';
 
 export interface FinanceActionResult {
   ok: boolean;
@@ -728,4 +736,23 @@ export async function deleteCategoryRuleAction(id: number): Promise<FinanceActio
 
   revalidateFinanceAndHome();
   return { ok: true, error: null };
+}
+
+export async function updateFinanceAnalyticsTilesAction(
+  tileIds: FinanceAnalyticsTileId[],
+): Promise<FinanceAnalyticsTileId[]> {
+  const sanitized = sanitizeFinanceAnalyticsTiles(tileIds);
+  const cookieStore = await cookies();
+  cookieStore.set(
+    FINANCE_ANALYTICS_TILES_COOKIE,
+    serializeFinanceAnalyticsTiles(sanitized),
+    {
+      path: '/',
+      maxAge: FINANCE_ANALYTICS_TILES_MAX_AGE,
+      sameSite: 'lax',
+    },
+  );
+  revalidatePath('/finance');
+  revalidatePath('/finance/analytics');
+  return sanitized;
 }
